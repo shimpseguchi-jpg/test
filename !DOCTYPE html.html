@@ -1,0 +1,1081 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>2年生 算数二がっきマスター</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- React & ReactDOM -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  
+  <!-- Babel (to compile JSX/TS in browser) -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;700;900&display=swap" rel="stylesheet">
+  
+  <style>
+    body {
+      font-family: 'Zen Maru Gothic', sans-serif;
+      background-color: #f0f9ff;
+      touch-action: manipulation;
+      overscroll-behavior: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    /* Hide scrollbar */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    
+    /* Animations */
+    @keyframes pop {
+      0% { transform: scale(0.8); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop { animation: pop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+    
+    @keyframes spin-slow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .animate-spin-slow { animation: spin-slow 8s linear infinite; }
+  </style>
+<script type="importmap">
+{
+  "imports": {
+    "react": "https://aistudiocdn.com/react@^19.2.0",
+    "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.0/",
+    "react/": "https://aistudiocdn.com/react@^19.2.0/",
+    "lucide-react": "https://aistudiocdn.com/lucide-react@^0.554.0"
+  }
+}
+</script>
+</head>
+<body>
+  <div id="root"></div>
+
+  <!-- MAIN SCRIPT -->
+  <script type="text/babel" data-presets="react,typescript">
+    const { useState, useEffect, useMemo } = React;
+
+    // ------------------------------------------------------------------
+    // 0. ICONS
+    // ------------------------------------------------------------------
+    
+    const IconBase = ({ size = 24, color = "currentColor", fill = "none", strokeWidth = 2, children, className, ...props }) => (
+      <svg 
+        xmlns="http://www.w3.org/2000/svg" 
+        width={size} 
+        height={size} 
+        viewBox="0 0 24 24" 
+        fill={fill} 
+        stroke={color} 
+        strokeWidth={strokeWidth} 
+        strokeLinecap="round" 
+        strokeLinejoin="round" 
+        className={className} 
+        {...props}
+      >
+        {children}
+      </svg>
+    );
+
+    const Star = (props) => <IconBase {...props}><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></IconBase>;
+    const Home = (props) => <IconBase {...props}><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></IconBase>;
+    const RefreshCw = (props) => <IconBase {...props}><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" /></IconBase>;
+    const Award = (props) => <IconBase {...props}><circle cx="12" cy="8" r="6" /><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" /></IconBase>;
+    const Delete = (props) => <IconBase {...props}><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z" /><line x1="18" y1="9" x2="12" y2="15" /><line x1="12" y1="9" x2="18" y2="15" /></IconBase>;
+    const ArrowRight = (props) => <IconBase {...props}><line x1="5" y1="12" x2="19" y2="12" /><polyline points="12 5 19 12 12 19" /></IconBase>;
+    const Check = (props) => <IconBase {...props}><polyline points="20 6 9 17 4 12" /></IconBase>;
+    const X = (props) => <IconBase {...props}><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></IconBase>;
+    const HelpCircle = (props) => <IconBase {...props}><circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><line x1="12" y1="17" x2="12.01" y2="17" /></IconBase>;
+    const ThumbsUp = (props) => <IconBase {...props}><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3" /></IconBase>;
+    const Clock = (props) => <IconBase {...props}><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></IconBase>;
+    const Ruler = (props) => <IconBase {...props}><path d="M2 12h20" /><path d="M2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6" /><path d="M2 12V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v6" /><path d="M6 12v-2" /><path d="M10 12v-2" /><path d="M14 12v-2" /><path d="M18 12v-2" /></IconBase>;
+
+
+    // ------------------------------------------------------------------
+    // 1. TYPES & HELPERS
+    // ------------------------------------------------------------------
+    
+    const generateId = () => {
+        return Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+    };
+
+    const ProblemType = {
+      KANJI_TO_NUM: 'KANJI_TO_NUM',
+      NUM_TO_KANJI: 'NUM_TO_KANJI',
+      COMPARE: 'COMPARE',
+      CALC_VOLUME: 'CALC_VOLUME',
+      HISSAN: 'HISSAN',
+      MULTIPLICATION: 'MULTIPLICATION',
+      WORD_PROBLEM: 'WORD_PROBLEM',
+      LENGTH_CONVERT: 'LENGTH_CONVERT',
+      LENGTH_CALC: 'LENGTH_CALC',
+      TIME_CALC: 'TIME_CALC'
+    };
+
+    interface Problem {
+      id: string;
+      type: string;
+      question: string | React.ReactNode;
+      answer: string | number;
+      options?: string[];
+      hint?: string;
+      layout?: 'standard' | 'vertical' | 'comparison';
+      context?: any;
+    }
+
+    interface GameState {
+      mode: 'MENU' | 'PLAYING' | 'RESULT';
+      selectedCategory: string | null;
+      currentProblemIndex: number;
+      score: number;
+      streak: number;
+      problems: Problem[];
+      history: { correct: boolean }[];
+    }
+
+    // ------------------------------------------------------------------
+    // 2. MATH GENERATOR LOGIC
+    // ------------------------------------------------------------------
+
+    const toKanji = (num: number): string => {
+      const units = ['', '十', '百', '千'];
+      const digits = '〇一二三四五六七八九';
+      let str = num.toString();
+      let result = '';
+      let len = str.length;
+
+      for (let i = 0; i < len; i++) {
+        const n = parseInt(str[i]);
+        const pos = len - i - 1;
+        if (n === 0) continue;
+        if (n === 1 && pos > 0) {
+          result += units[pos];
+        } else {
+          result += digits[n] + units[pos];
+        }
+      }
+      return result;
+    };
+
+    const generateKanjiNum = (): Problem => {
+      const isToNum = Math.random() > 0.5;
+      const num = Math.floor(Math.random() * 900) + 100;
+      const kanji = toKanji(num);
+
+      if (isToNum) {
+        return {
+          id: generateId(),
+          type: ProblemType.KANJI_TO_NUM,
+          question: `${kanji}`,
+          answer: num,
+          hint: 'かん字を数字になおそう'
+        };
+      } else {
+        const wrong1 = toKanji(num + 10);
+        const wrong2 = toKanji(num - 100);
+        const options = [kanji, wrong1, wrong2].sort(() => Math.random() - 0.5);
+        return {
+          id: generateId(),
+          type: ProblemType.NUM_TO_KANJI,
+          question: `${num}`,
+          answer: kanji,
+          options: options,
+          hint: '数字をかん字になおそう'
+        };
+      }
+    };
+
+    const generateCompare = (): Problem => {
+      const type = Math.floor(Math.random() * 3);
+      let left, right, leftVal, rightVal;
+
+      if (type === 0) {
+        leftVal = Math.floor(Math.random() * 900) + 100;
+        rightVal = Math.floor(Math.random() * 900) + 100;
+        left = leftVal;
+        right = rightVal;
+      } else if (type === 1) {
+        const base = Math.floor(Math.random() * 8) * 100;
+        const offset = Math.floor(Math.random() * 50);
+        leftVal = base;
+        rightVal = base + offset;
+        left = base;
+        right = `${base} + ${offset}`;
+        if (Math.random() > 0.5) { [left, right] = [right, left]; [leftVal, rightVal] = [rightVal, leftVal]; }
+      } else {
+        const target = Math.floor(Math.random() * 800) + 100;
+        const diff = Math.floor(Math.random() * 50);
+        leftVal = target;
+        rightVal = target; 
+        left = target;
+        right = `${target + diff} - ${diff}`;
+      }
+      
+      const ans = leftVal === rightVal ? '＝' : leftVal > rightVal ? '＞' : '＜';
+
+      return {
+        id: generateId(),
+        type: ProblemType.COMPARE,
+        question: '大きさ くらべ', 
+        context: { left, right }, 
+        answer: ans,
+        layout: 'comparison',
+        hint: '「＞」「＜」「＝」をえらぼう'
+      };
+    };
+
+    const generateVolumeCalc = (): Problem => {
+      const isAdd = Math.random() > 0.5;
+      let qStr = '', ansStr = '';
+
+      if (isAdd) {
+        const l1 = Math.floor(Math.random() * 5) + 1;
+        const dl1 = Math.floor(Math.random() * 9);
+        const l2 = Math.floor(Math.random() * 3);
+        const dl2 = Math.floor(Math.random() * 5) + 1;
+        
+        if (Math.random() > 0.5) {
+           qStr = `${l1}L + ${l2}L`;
+           ansStr = `${l1 + l2}L`;
+        } else {
+           qStr = `${l1}L ${dl1}dL + ${dl2}dL`;
+           let totalDl = dl1 + dl2;
+           let totalL = l1;
+           if (totalDl >= 10) { totalL += 1; totalDl -= 10; }
+           ansStr = totalDl === 0 ? `${totalL}L` : `${totalL}L ${totalDl}dL`;
+        }
+      } else {
+        const l1 = Math.floor(Math.random() * 5) + 3;
+        const dl1 = Math.floor(Math.random() * 9);
+        const l2 = Math.floor(Math.random() * (l1 - 1)) + 1;
+        const dl2 = Math.floor(Math.random() * dl1); 
+        
+        qStr = `${l1}L ${dl1}dL - ${l2}L ${dl2}dL`;
+        ansStr = (dl1 - dl2) === 0 ? `${l1 - l2}L` : `${l1 - l2}L ${dl1 - dl2}dL`;
+      }
+      const normalize = (s) => s.replace(/\s/g, '');
+      return {
+        id: generateId(),
+        type: ProblemType.CALC_VOLUME,
+        question: qStr + ' =',
+        answer: normalize(ansStr),
+        hint: '1L=10dL=1000mLだよ'
+      };
+    };
+
+    const generateLengthProblem = (): Problem => {
+        const subType = Math.floor(Math.random() * 4);
+        
+        // 1. Choose Unit (Multiple Choice)
+        if (subType === 0) {
+            const items = [
+                { name: '算数の教科書の あつさ', val: 6, unit: 'mm' },
+                { name: '1円玉の あつさ', val: 2, unit: 'mm' },
+                { name: 'けしごむの 長さ', val: 3, unit: 'cm' },
+                { name: 'えんぴつの 長さ', val: 12, unit: 'cm' },
+                { name: 'くつの 大きさ', val: 20, unit: 'cm' }
+            ];
+            const item = items[Math.floor(Math.random() * items.length)];
+            return {
+                id: generateId(),
+                type: ProblemType.LENGTH_CONVERT,
+                question: `${item.name}は ${item.val} (　　)`,
+                answer: item.unit,
+                options: ['cm', 'mm'],
+                hint: 'みじかいときは mm、長いときは cm だよ'
+            };
+        }
+        // 2. cm -> mm
+        else if (subType === 1) {
+            const cm = Math.floor(Math.random() * 9) + 1;
+            return {
+                id: generateId(),
+                type: ProblemType.LENGTH_CONVERT,
+                question: `${cm} cm = □ mm`,
+                answer: cm * 10,
+                hint: '1cm = 10mm だよ'
+            };
+        }
+        // 3. mm -> cm
+        else if (subType === 2) {
+            const cm = Math.floor(Math.random() * 9) + 1;
+            return {
+                id: generateId(),
+                type: ProblemType.LENGTH_CONVERT,
+                question: `${cm * 10} mm = □ cm`,
+                answer: cm,
+                hint: '10mm = 1cm だよ'
+            };
+        }
+        // 4. Fill in blank: 48mm = 4cm [?]mm
+        else {
+            const cm = Math.floor(Math.random() * 8) + 1;
+            const mm = Math.floor(Math.random() * 9) + 1; // 1-9
+            const totalMm = cm * 10 + mm;
+            return {
+                id: generateId(),
+                type: ProblemType.LENGTH_CONVERT,
+                question: `${totalMm} mm = ${cm} cm □ mm`,
+                answer: mm,
+                hint: 'あまった mm を答えよう'
+            };
+        }
+    };
+
+    const generateLengthCalcProblem = (): Problem => {
+        // Based on PDF: Addition and Subtraction
+        const isAdd = Math.random() > 0.5;
+        let qStr = '';
+        let ans: string | number = '';
+
+        if (isAdd) {
+            // Simple: 7cm + 2cm
+            // Mixed: 4cm + 8cm 3mm (PDF example)
+            const type = Math.random() > 0.5 ? 'SIMPLE' : 'MIXED';
+            if (type === 'SIMPLE') {
+                const a = Math.floor(Math.random() * 50) + 10;
+                const b = Math.floor(Math.random() * 30) + 10;
+                qStr = `${a}mm + ${b}mm = □ mm`;
+                ans = a + b;
+            } else {
+                const cm1 = Math.floor(Math.random() * 5) + 1;
+                const cm2 = Math.floor(Math.random() * 5) + 1;
+                const mm2 = Math.floor(Math.random() * 8) + 1;
+                qStr = `${cm1}cm + ${cm2}cm ${mm2}mm = □ cm ${mm2}mm`;
+                ans = cm1 + cm2; // Asking for the cm part
+                qStr = `${cm1}cm + ${cm2}cm ${mm2}mm = □ cm ${mm2}mm\n(□に入る数字は？)`;
+            }
+        } else {
+            // Subtraction
+            // 12cm 8mm - 6cm 3mm (No borrowing for simplicity in single-step calc for 2nd grade often)
+            const cm1 = Math.floor(Math.random() * 10) + 5;
+            const mm1 = Math.floor(Math.random() * 8) + 1;
+            const cm2 = Math.floor(Math.random() * (cm1 - 1)) + 1;
+            const mm2 = Math.floor(Math.random() * mm1); // Ensure no borrow for mm
+            
+            // Randomly ask for Total mm or specific part?
+            // Let's ask for the total converted answer in mm sometimes
+            if (Math.random() > 0.5) {
+                qStr = `${cm1}cm${mm1}mm - ${cm2}cm${mm2}mm = □ cm □ mm\n(mmのほうの数字は？)`;
+                ans = mm1 - mm2;
+            } else {
+                 qStr = `${cm1}cm - ${cm2}cm = □ cm`;
+                 ans = cm1 - cm2;
+            }
+        }
+
+        return {
+            id: generateId(),
+            type: ProblemType.LENGTH_CALC,
+            question: qStr,
+            answer: ans,
+            hint: 'cmはcm、mmはmmで 計算しよう'
+        };
+    };
+
+    const generateTimeWordProblem = (): Problem => {
+        // PDF Examples: 
+        // 1. Start + Duration = End
+        // 2. End - Start = Duration
+        // 3. End - Duration = Start
+        const type = Math.floor(Math.random() * 3);
+        
+        // Base Time: e.g., 2:50
+        let h = Math.floor(Math.random() * 12) + 1; // 1-12
+        let m = Math.floor(Math.random() * 11) * 5; // 0, 5, 10... 55
+        // Duration: e.g., 35 mins
+        let dur = Math.floor(Math.random() * 6) * 10 + 10; // 10, 20, ... 60 mins
+
+        const formatTime = (hr, mn) => `${hr}:${mn.toString().padStart(2, '0')}`;
+        
+        // Calculate End Time
+        let endM = m + dur;
+        let endH = h;
+        while (endM >= 60) {
+            endM -= 60;
+            endH += 1;
+        }
+        if (endH > 12) endH -= 12;
+
+        const startStr = `${h}時${m.toString().padStart(2,'0')}分`;
+        const endStr = `${endH}時${endM.toString().padStart(2,'0')}分`;
+        const durStr = `${dur}分間`;
+
+        if (type === 0) {
+            // Calculate End
+            return {
+                id: generateId(),
+                type: ProblemType.TIME_CALC,
+                question: `${startStr}から\n${durStr} たつと、何時何分ですか。`,
+                answer: `${endH}:${endM.toString().padStart(2, '0')}`,
+                hint: '「:」をつかって答えてね (例 3:30)'
+            };
+        } else if (type === 1) {
+            // Calculate Start (Reverse)
+            return {
+                id: generateId(),
+                type: ProblemType.TIME_CALC,
+                question: `${endStr}に つきました。\n${durStr} かかりました。\n出たのは 何時何分ですか。`,
+                answer: `${h}:${m.toString().padStart(2, '0')}`,
+                hint: 'とけいの はりを もどして考えよう'
+            };
+        } else {
+            // Calculate Duration
+            // To make it easy, usually within the same hour or crossing one hour
+             return {
+                id: generateId(),
+                type: ProblemType.TIME_CALC,
+                question: `${startStr} から\n${endStr} まで\n何分間 ありましたか。`,
+                answer: dur,
+                hint: 'なんぷん すすんだかな？'
+            };
+        }
+    };
+
+    const generateHissan = (): Problem => {
+      const isAdd = Math.random() > 0.5;
+      let n1, n2, ans;
+
+      if (isAdd) {
+        n1 = Math.floor(Math.random() * 400) + 15;
+        n2 = Math.floor(Math.random() * 80) + 10;
+        ans = n1 + n2;
+      } else {
+        n1 = Math.floor(Math.random() * 400) + 50;
+        n2 = Math.floor(Math.random() * (n1 - 10)) + 5;
+        ans = n1 - n2;
+      }
+
+      return {
+        id: generateId(),
+        type: ProblemType.HISSAN,
+        question: '',
+        context: { n1, n2, op: isAdd ? '+' : '-' },
+        answer: ans,
+        layout: 'vertical',
+        hint: 'くらいをそろえて 計算しよう'
+      };
+    };
+
+    const generateMultiplication = (): Problem => {
+      const a = Math.floor(Math.random() * 9) + 1;
+      const b = Math.floor(Math.random() * 9) + 1;
+      return {
+        id: generateId(),
+        type: ProblemType.MULTIPLICATION,
+        question: `${a} × ${b}`,
+        answer: a * b,
+        hint: '九九（くく）を思い出してね'
+      };
+    };
+
+    // New logic for "Deepening Perspectives" (3-step calculations)
+    const generateDeepeningProblem = (): Problem => {
+      const patterns = [
+        {
+           text: (a, b, c) => `けんじさんは ビー玉を ${a}こ もっていました。\nきのう ${b}こ もらいました。\nきょうも ${c}こ もらいました。\nいま ビー玉は 何こですか。`,
+           calc: (a, b, c) => a + b + c,
+           unit: 'こ',
+           getVars: () => [Math.floor(Math.random() * 20) + 10, Math.floor(Math.random() * 9) + 1, Math.floor(Math.random() * 9) + 1]
+        },
+        {
+           text: (a, b, c) => `すずめが ${a}わ いました。\nそこへ ${b}わ とんで きました。\nまた ${c}わ とんで きました。\nすずめは 何わに なりましたか。`,
+           calc: (a, b, c) => a + b + c,
+           unit: 'わ',
+           getVars: () => [Math.floor(Math.random() * 10) + 5, Math.floor(Math.random() * 9) + 1, Math.floor(Math.random() * 9) + 1]
+        },
+        {
+           text: (a, b, c) => `スーパーで 買いものを している 人が ${a}人 いました。\nそこへ ${b}人 来ましたが、\nしばらくして ${c}人 帰りました。\n買いものを している 人は 何人に なりましたか。`,
+           calc: (a, b, c) => a + b - c,
+           unit: '人',
+           getVars: () => [Math.floor(Math.random() * 15) + 10, Math.floor(Math.random() * 10) + 5, Math.floor(Math.random() * 8) + 1]
+        },
+        {
+           text: (a, b, c) => `バスに お客さんが ${a}人 のっていました。\n駅で ${b}人 のってきて、\n次のバス停で ${c}人 おりていきました。\nいま お客さんは 何人ですか。`,
+           calc: (a, b, c) => a + b - c,
+           unit: '人',
+           getVars: () => [Math.floor(Math.random() * 15) + 5, Math.floor(Math.random() * 10) + 2, Math.floor(Math.random() * 5) + 1]
+        }
+      ];
+
+      const t = patterns[Math.floor(Math.random() * patterns.length)];
+      const [v1, v2, v3] = t.getVars();
+
+      return {
+        id: generateId(),
+        type: ProblemType.WORD_PROBLEM,
+        question: t.text(v1, v2, v3),
+        answer: t.calc(v1, v2, v3),
+        hint: 'じゅんばんに 計算しよう',
+        context: { unit: t.unit }
+      };
+    };
+
+    const generateWordProblem = (): Problem => {
+      const templates = [
+        {
+          text: (a, b) => `ゼリーが、１れつに ${a}こずつ、\n${b}れつ分 入っています。\nぜんぶで 何こ ありますか。`,
+          calc: (a, b) => a * b,
+          unit: 'こ',
+          getVars: () => [Math.floor(Math.random() * 5) + 3, Math.floor(Math.random() * 5) + 2]
+        },
+        {
+          text: (a, b) => `１はこに クッキーが ${a}まい 入っています。\n${b}はこでは、クッキーは ぜんぶで 何まいになりますか。`,
+          calc: (a, b) => a * b,
+          unit: 'まい',
+          getVars: () => [Math.floor(Math.random() * 8) + 2, Math.floor(Math.random() * 8) + 2]
+        },
+        {
+           text: (a, b) => `１チーム ${a}人の せんしゅで やきゅうをします。\n${b}チーム あります。\nせんしゅは みんなで 何人ですか。`,
+           calc: (a, b) => a * b,
+           unit: '人',
+           getVars: () => [9, Math.floor(Math.random() * 6) + 2]
+        },
+        {
+          text: (a, b) => `りなさんは、${a}円の ガムと ${b}円の あめを\n買いました。\n代金（だいきん）は いくらに なりましたか。`,
+          calc: (a, b) => a + b,
+          unit: '円',
+          getVars: () => [Math.floor(Math.random() * 40) + 10, Math.floor(Math.random() * 40) + 10]
+        },
+        {
+          text: (a, b) => `ゆかさんの クラスには 女の子が ${a}人、\n男の子が ${b}人 います。\nクラスは、みんなで 何人ですか。`,
+          calc: (a, b) => a + b,
+          unit: '人',
+          getVars: () => [Math.floor(Math.random() * 15) + 10, Math.floor(Math.random() * 15) + 10]
+        },
+        {
+          text: (a, b) => `けんたさんは、おり紙を ${a}まい もっています。\n${b}まい つかうと、のこりは 何まいですか。`,
+          calc: (a, b) => a - b,
+          unit: 'まい',
+          getVars: () => [Math.floor(Math.random() * 30) + 20, Math.floor(Math.random() * 15) + 5]
+        },
+        {
+          text: (a, b) => `ひろしさんは どんぐりを ${a}こ、\nお姉さんは ${b}こ ひろいました。\nどちらが 何こ 多いでしょうか。\n（多い ほうの かずを こたえてね）`,
+          calc: (a, b) => Math.abs(a - b),
+          unit: 'こ',
+          getVars: () => [Math.floor(Math.random() * 30) + 30, Math.floor(Math.random() * 30) + 60]
+        },
+        {
+          text: (a, b) => `100円玉で ${a}円の えんぴつを 買いました。\nおつりは いくらに なりましたか。`,
+          calc: (a, b) => 100 - a,
+          unit: '円',
+          getVars: () => [Math.floor(Math.random() * 60) + 20, 0]
+        }
+      ];
+
+      const t = templates[Math.floor(Math.random() * templates.length)];
+      const [v1, v2] = t.getVars();
+      
+      return {
+        id: generateId(),
+        type: ProblemType.WORD_PROBLEM,
+        question: t.text(v1, v2),
+        answer: t.calc(v1, v2),
+        hint: 'しきを 立てて 考えよう',
+        context: { unit: t.unit }
+      };
+    };
+
+    const getProblems = (count, category) => {
+      const problems = [];
+      for (let i = 0; i < count; i++) {
+        let p;
+        let typeToGen = category;
+        if (!category || category === 'RANDOM') {
+          const types = ['KANJI', 'COMPARE', 'VOLUME', 'HISSAN', 'MULTI', 'WORD', 'DEEPENING', 'LENGTH', 'TIME'];
+          typeToGen = types[Math.floor(Math.random() * types.length)];
+        }
+
+        switch (typeToGen) {
+          case 'KANJI': p = generateKanjiNum(); break;
+          case 'COMPARE': p = generateCompare(); break;
+          case 'VOLUME': p = generateVolumeCalc(); break;
+          case 'HISSAN': p = generateHissan(); break;
+          case 'MULTI': p = generateMultiplication(); break;
+          case 'WORD': p = generateWordProblem(); break;
+          case 'DEEPENING': p = generateDeepeningProblem(); break;
+          case 'LENGTH': 
+             p = Math.random() > 0.5 ? generateLengthProblem() : generateLengthCalcProblem(); 
+             break;
+          case 'TIME': 
+             p = generateTimeWordProblem();
+             break;
+          default: p = generateMultiplication();
+        }
+        problems.push(p);
+      }
+      return problems;
+    };
+
+    const CATEGORIES = [
+      { id: 'LENGTH', name: '長さ (mm, cm)', color: 'bg-indigo-100 border-indigo-300 text-indigo-700' },
+      { id: 'TIME', name: '時刻と時間', color: 'bg-rose-100 border-rose-300 text-rose-700' },
+      { id: 'VOLUME', name: 'かさ (L, dL)', color: 'bg-yellow-100 border-yellow-300 text-yellow-700' },
+      { id: 'HISSAN', name: 'ひっ算', color: 'bg-purple-100 border-purple-300 text-purple-700' },
+      { id: 'MULTI', name: 'かけ算 (九九)', color: 'bg-pink-100 border-pink-300 text-pink-700' },
+      { id: 'WORD', name: '文章もんだい', color: 'bg-orange-100 border-orange-300 text-orange-700' },
+      { id: 'DEEPENING', name: '見方・考え方', color: 'bg-teal-100 border-teal-300 text-teal-700' },
+      { id: 'KANJI', name: 'かん字と数', color: 'bg-blue-100 border-blue-300 text-blue-700' },
+      { id: 'COMPARE', name: '大きさくらべ', color: 'bg-green-100 border-green-300 text-green-700' },
+    ];
+
+    // ------------------------------------------------------------------
+    // 3. COMPONENTS
+    // ------------------------------------------------------------------
+
+    const VirtualKeypad = ({ onInput, onDelete, onSubmit, hasInput, extraKeys = [] }) => {
+      return (
+        <div className="w-full max-w-md mx-auto bg-white p-2 rounded-2xl shadow-lg border-2 border-gray-100">
+          <div className="grid grid-cols-3 gap-2">
+            {[7, 8, 9, 4, 5, 6, 1, 2, 3].map((num) => (
+              <button
+                key={num}
+                onClick={() => onInput(num.toString())}
+                className="h-14 sm:h-16 text-2xl font-bold bg-blue-50 text-blue-600 rounded-xl active:bg-blue-200 transition-colors shadow-sm border border-blue-100"
+              >
+                {num}
+              </button>
+            ))}
+            
+            <button
+                onClick={() => onInput('0')}
+                className="h-14 sm:h-16 text-2xl font-bold bg-blue-50 text-blue-600 rounded-xl active:bg-blue-200 transition-colors shadow-sm border border-blue-100"
+              >
+                0
+            </button>
+
+            {/* Extra Keys logic */}
+            {extraKeys.length > 0 ? (
+               extraKeys.map(k => (
+                <button
+                  key={k}
+                  onClick={() => onInput(k)}
+                  className="h-14 sm:h-16 text-xl font-bold bg-yellow-50 text-yellow-600 rounded-xl active:bg-yellow-200 border border-yellow-100"
+                >
+                  {k}
+                </button>
+               ))
+            ) : (
+              <div className="bg-transparent"></div>
+            )}
+
+            <button
+              onClick={onDelete}
+              className="h-14 sm:h-16 flex items-center justify-center text-red-500 bg-red-50 rounded-xl active:bg-red-200 border border-red-100"
+            >
+              <Delete size={28} />
+            </button>
+          </div>
+
+          <button
+            onClick={onSubmit}
+            disabled={!hasInput}
+            className={`mt-3 w-full h-16 rounded-xl flex items-center justify-center gap-2 text-xl font-bold transition-all shadow-md
+              ${hasInput 
+                ? 'bg-gradient-to-r from-green-400 to-green-500 text-white active:scale-95 transform' 
+                : 'bg-gray-200 text-gray-400 cursor-not-allowed'}`}
+          >
+            こたえあわせ <ArrowRight />
+          </button>
+        </div>
+      );
+    };
+
+    const ProblemView = ({ problem, onAnswer }) => {
+      const [input, setInput] = useState('');
+      const [feedback, setFeedback] = useState('NONE');
+      const [showHint, setShowHint] = useState(false);
+
+      useEffect(() => {
+        setInput('');
+        setFeedback('NONE');
+        setShowHint(false);
+      }, [problem]);
+
+      const handleSubmit = (overrideVal) => {
+        const valToCheck = overrideVal !== undefined ? overrideVal : input;
+        const normalize = (s) => s.toString().replace(/\s/g, '').toLowerCase();
+        const isCorrect = normalize(valToCheck) === normalize(problem.answer.toString());
+
+        if (isCorrect) {
+          setFeedback('CORRECT');
+          new Audio('https://codeskulptor-demos.commondatastorage.googleapis.com/pang/pop.mp3').play().catch(() => {});
+        } else {
+          setFeedback('INCORRECT');
+        }
+
+        setTimeout(() => {
+          onAnswer(isCorrect);
+        }, 1800);
+      };
+
+      // Helper Components for Hissan
+      const DigitBox = ({ val, transparent = false }) => (
+        <div className={`w-12 h-20 sm:w-16 sm:h-24 flex items-center justify-center border-2 border-dashed ${transparent ? 'border-transparent' : 'border-gray-300'} text-5xl sm:text-6xl font-mono text-gray-800 rounded-md mx-1`}>
+            {val}
+        </div>
+      );
+      
+      const OperatorBox = ({ val }) => (
+        <div className="w-12 h-20 sm:w-16 sm:h-24 flex items-center justify-center text-4xl sm:text-5xl font-bold text-gray-700 mx-1">
+            {val}
+        </div>
+      );
+
+      const EmptyBox = () => (
+        <div className="w-12 h-20 sm:w-16 sm:h-24 border-2 border-dashed border-gray-200 rounded-md bg-gray-50/50 mx-1"></div>
+      );
+
+      const renderQuestion = () => {
+        if (problem.layout === 'vertical' && problem.context) {
+          const { n1, n2, op } = problem.context;
+          const d1 = n1.toString().padStart(3, ' ');
+          const d2 = n2.toString().padStart(3, ' ');
+
+          return (
+            <div className="flex flex-col items-center justify-center my-4">
+                <div className="bg-white p-6 sm:p-8 rounded-3xl border-4 border-gray-100 shadow-md inline-block">
+                    {/* Row 1 */}
+                    <div className="flex justify-end mb-2">
+                        <OperatorBox val="" />
+                        {d1.split('').map((d, i) => (
+                             d === ' ' ? <EmptyBox key={i} /> : <DigitBox key={i} val={d} />
+                        ))}
+                    </div>
+                    {/* Row 2 */}
+                    <div className="flex justify-end border-b-4 border-black pb-4 mb-4">
+                        <OperatorBox val={op} />
+                        {d2.split('').map((d, i) => (
+                             d === ' ' ? <EmptyBox key={i} /> : <DigitBox key={i} val={d} />
+                        ))}
+                    </div>
+                    {/* Placeholder Row */}
+                    <div className="flex justify-end opacity-20">
+                         <OperatorBox val="" />
+                         <EmptyBox /><EmptyBox /><EmptyBox />
+                    </div>
+                </div>
+            </div>
+          );
+        }
+
+        if (problem.layout === 'comparison' && problem.context) {
+            const { left, right } = problem.context;
+            return (
+                <div className="flex items-center justify-center gap-4 text-2xl sm:text-4xl font-bold bg-white p-6 rounded-xl border-dashed border-2 border-gray-300">
+                    <div className="flex-1 text-center">{left}</div>
+                    <div className="w-16 h-16 border-4 border-gray-200 rounded bg-gray-50"></div>
+                    <div className="flex-1 text-center">{right}</div>
+                </div>
+            )
+        }
+
+        return (
+          <div className="bg-white p-6 rounded-2xl shadow-sm border-2 border-orange-100 min-h-[120px] flex items-center justify-center relative">
+            <h2 className="text-2xl sm:text-3xl font-bold text-gray-700 text-center whitespace-pre-wrap leading-relaxed">
+              {problem.question}
+            </h2>
+            {problem.type === ProblemType.WORD_PROBLEM && (
+                <span className="absolute -top-3 left-4 bg-orange-400 text-white text-xs px-2 py-1 rounded-full font-bold shadow-sm">
+                    ぶんしょう
+                </span>
+            )}
+            {problem.type === ProblemType.TIME_CALC && (
+                <span className="absolute -top-3 left-4 bg-rose-400 text-white text-xs px-2 py-1 rounded-full font-bold shadow-sm flex items-center gap-1">
+                    <Clock size={12} /> とけい
+                </span>
+            )}
+            {(problem.type === ProblemType.LENGTH_CONVERT || problem.type === ProblemType.LENGTH_CALC) && (
+                <span className="absolute -top-3 left-4 bg-indigo-400 text-white text-xs px-2 py-1 rounded-full font-bold shadow-sm flex items-center gap-1">
+                    <Ruler size={12} /> 長さ
+                </span>
+            )}
+          </div>
+        );
+      };
+
+      const renderInputArea = () => {
+        if (problem.type === ProblemType.COMPARE) {
+          return (
+            <div className="flex justify-center gap-4 mt-8">
+              {['＞', '＜', '＝'].map((sym) => (
+                <button
+                  key={sym}
+                  onClick={() => handleSubmit(sym)}
+                  className="w-20 h-20 text-4xl font-black bg-white border-4 border-indigo-200 rounded-full shadow-lg active:scale-95 text-indigo-600 hover:bg-indigo-50"
+                >
+                  {sym}
+                </button>
+              ))}
+            </div>
+          );
+        }
+
+        if (problem.options) {
+          return (
+            <div className="grid grid-cols-1 gap-3 mt-6 w-full max-w-sm mx-auto">
+              {problem.options.map((opt, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => handleSubmit(opt)}
+                  className="p-4 text-xl font-bold bg-white border-2 border-blue-200 rounded-xl shadow-sm active:bg-blue-50 text-gray-700"
+                >
+                  {opt}
+                </button>
+              ))}
+            </div>
+          );
+        }
+
+        let extraKeys = [];
+        if (problem.type === ProblemType.CALC_VOLUME) extraKeys = ['L', 'dL'];
+        if (problem.type === ProblemType.TIME_CALC) extraKeys = [':'];
+
+        return (
+          <div className="mt-8">
+            <div className={`mx-auto bg-white border-b-4 border-gray-300 w-48 text-center text-3xl font-bold p-2 mb-4 tracking-widest min-h-[60px] ${feedback === 'CORRECT' ? 'text-green-500' : 'text-gray-800'}`}>
+               {input}
+               {problem.context?.unit && <span className="text-xl ml-2 text-gray-500">{problem.context.unit}</span>}
+            </div>
+            <VirtualKeypad 
+              onInput={(val) => setInput(prev => prev.length < 8 ? prev + val : prev)} 
+              onDelete={() => setInput(prev => prev.slice(0, -1))}
+              onSubmit={() => handleSubmit()}
+              hasInput={input.length > 0}
+              extraKeys={extraKeys}
+            />
+          </div>
+        );
+      };
+
+      return (
+        <div className="w-full max-w-2xl mx-auto p-2 relative animate-pop">
+          {problem.hint && (
+            <button 
+                onClick={() => setShowHint(!showHint)}
+                className="absolute top-0 right-0 p-2 text-yellow-500 hover:text-yellow-600 transition-colors z-10"
+            >
+                <HelpCircle size={28} />
+            </button>
+          )}
+          
+          {showHint && (
+              <div className="mb-4 bg-yellow-50 border border-yellow-200 text-yellow-800 p-3 rounded-lg text-center animate-pulse">
+                  ヒント: {problem.hint}
+              </div>
+          )}
+
+          <div className="mb-4">
+            {renderQuestion()}
+          </div>
+
+          {renderInputArea()}
+
+          {feedback !== 'NONE' && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-[2px]">
+              <div className={`transform transition-all scale-100 p-8 rounded-3xl shadow-2xl flex flex-col items-center max-w-sm w-full mx-4
+                ${feedback === 'CORRECT' ? 'bg-white border-4 border-green-400' : 'bg-white border-4 border-orange-400'}
+              `}>
+                {feedback === 'CORRECT' ? (
+                    <>
+                        <Check className="w-24 h-24 text-green-500 mb-2 animate-bounce" />
+                        <p className="text-4xl font-black text-green-600">せいかい！</p>
+                        <p className="text-green-500 mt-2 font-bold">すごいね！</p>
+                    </>
+                ) : (
+                    <>
+                        <ThumbsUp className="w-24 h-24 text-orange-400 mb-2" />
+                        <p className="text-4xl font-black text-orange-500">おしい！</p>
+                        <p className="text-gray-500 mt-2 text-lg font-bold">あきらめないで！</p>
+                        <div className="mt-4 p-3 bg-gray-100 rounded-xl text-gray-600 w-full text-center">
+                            <span className="text-xs font-bold block mb-1">正解は...</span>
+                            <span className="text-2xl font-black">{problem.answer}</span>
+                            {problem.context?.unit && <span className="text-sm ml-1">{problem.context.unit}</span>}
+                        </div>
+                    </>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    };
+
+    // ------------------------------------------------------------------
+    // 4. MAIN APP
+    // ------------------------------------------------------------------
+
+    const POSITIVE_MESSAGES = [
+      "そのちょうし！", "すごいね！", "天才かも！？", "やったね！", "あきらめないで！"
+    ];
+
+    const App = () => {
+      const [gameState, setGameState] = useState({
+        mode: 'MENU',
+        selectedCategory: null,
+        currentProblemIndex: 0,
+        score: 0,
+        streak: 0,
+        problems: [],
+        history: []
+      });
+
+      const startPractice = (category) => {
+        const problems = getProblems(10, category || 'RANDOM');
+        setGameState({
+          mode: 'PLAYING',
+          selectedCategory: category,
+          currentProblemIndex: 0,
+          score: 0,
+          streak: 0,
+          problems,
+          history: []
+        });
+      };
+
+      const handleAnswer = (isCorrect) => {
+        setGameState(prev => {
+          const nextIndex = prev.currentProblemIndex + 1;
+          const newScore = isCorrect ? prev.score + 10 : prev.score;
+          const newStreak = isCorrect ? prev.streak + 1 : 0;
+          
+          if (nextIndex >= prev.problems.length) {
+            return {
+              ...prev,
+              mode: 'RESULT',
+              score: newScore,
+              streak: newStreak,
+              history: [...prev.history, { correct: isCorrect }]
+            };
+          }
+
+          return {
+            ...prev,
+            score: newScore,
+            streak: newStreak,
+            currentProblemIndex: nextIndex,
+            history: [...prev.history, { correct: isCorrect }]
+          };
+        });
+      };
+
+      const goHome = () => setGameState(prev => ({ ...prev, mode: 'MENU' }));
+
+      if (gameState.mode === 'MENU') {
+        return (
+          <div className="min-h-screen bg-blue-50 p-4 flex flex-col items-center justify-center">
+            <div className="w-full max-w-lg animate-pop">
+                <h1 className="text-4xl sm:text-5xl font-black text-center text-blue-600 mb-2 drop-shadow-sm tracking-widest">
+                    ２年生
+                    <br />
+                    <span className="text-3xl text-blue-400">算数二がっきマスター</span>
+                </h1>
+                <div className="bg-white p-6 rounded-3xl shadow-xl border-b-8 border-blue-200">
+                    <div className="text-center mb-6 text-gray-500 font-bold">モードをえらんでね</div>
+                    
+                    <button 
+                        onClick={() => startPractice(null)}
+                        className="w-full mb-6 bg-gradient-to-r from-orange-400 to-red-400 hover:from-orange-500 hover:to-red-500 text-white p-5 rounded-2xl shadow-lg transform transition active:scale-95 flex items-center justify-center gap-3"
+                    >
+                        <RefreshCw size={32} className="animate-spin-slow" />
+                        <span className="text-2xl font-bold">ランダムれんしゅう</span>
+                    </button>
+
+                    <div className="grid grid-cols-2 gap-3">
+                        {CATEGORIES.map(cat => (
+                            <button
+                                key={cat.id}
+                                onClick={() => startPractice(cat.id)}
+                                className={`p-4 rounded-xl border-b-4 font-bold text-lg transition active:translate-y-1 ${cat.color}`}
+                            >
+                                {cat.name}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+                <p className="text-center mt-6 text-gray-400 text-sm font-bold">iPad対応 ・ 学校プリント対応</p>
+            </div>
+          </div>
+        );
+      }
+
+      if (gameState.mode === 'RESULT') {
+        const isPerfect = gameState.score === gameState.problems.length * 10;
+        return (
+          <div className="min-h-screen bg-yellow-50 p-4 flex flex-col items-center justify-center animate-pop">
+            <div className="bg-white p-8 rounded-3xl shadow-2xl border-b-8 border-yellow-300 w-full max-w-md text-center z-10">
+              <Award className={`w-24 h-24 mx-auto mb-4 ${isPerfect ? 'text-yellow-500 animate-bounce' : 'text-blue-500'}`} />
+              <h2 className="text-3xl font-bold text-gray-700 mb-2">けっか はっぴょう！</h2>
+              <div className="text-6xl font-black text-blue-600 mb-6">
+                {gameState.score} <span className="text-2xl text-gray-400">点</span>
+              </div>
+              <p className="text-xl mb-8 font-bold text-orange-500">
+                 {isPerfect ? "パーフェクト！てんさい！" : 
+                  gameState.score > 70 ? "よくがんばったね！" : "また チャレンジしよう！"}
+              </p>
+              <div className="flex gap-4">
+                 <button onClick={goHome} className="flex-1 bg-gray-200 text-gray-600 py-3 rounded-xl font-bold border-b-4 border-gray-300 active:border-b-0 active:translate-y-1">
+                    ホーム
+                 </button>
+                 <button onClick={() => startPractice(gameState.selectedCategory)} className="flex-1 bg-blue-500 text-white py-3 rounded-xl font-bold border-b-4 border-blue-700 active:border-b-0 active:translate-y-1">
+                    もう一回
+                 </button>
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      const currentProblem = gameState.problems[gameState.currentProblemIndex];
+      const progress = ((gameState.currentProblemIndex) / gameState.problems.length) * 100;
+
+      return (
+        <div className="min-h-screen bg-slate-50 flex flex-col">
+          <div className="bg-white shadow-sm p-4 sticky top-0 z-10">
+            <div className="max-w-2xl mx-auto flex items-center justify-between">
+                <button onClick={goHome} className="text-gray-400 hover:text-gray-600 p-2 bg-gray-100 rounded-full">
+                    <Home size={24} />
+                </button>
+                <div className="flex flex-col items-center w-full px-4">
+                    <div className="w-full bg-gray-200 h-3 rounded-full overflow-hidden">
+                        <div className="bg-blue-500 h-full transition-all duration-500 ease-out" style={{ width: `${progress}%` }}></div>
+                    </div>
+                    <div className="text-xs font-bold text-gray-400 mt-1">
+                        もんだい {gameState.currentProblemIndex + 1} / {gameState.problems.length}
+                    </div>
+                </div>
+                <div className="flex items-center gap-1 bg-yellow-100 px-3 py-1 rounded-full text-yellow-700 font-bold border border-yellow-300">
+                    <Star size={18} fill="currentColor" />
+                    <span>{gameState.score}</span>
+                </div>
+            </div>
+          </div>
+
+          <main className="flex-grow p-4 flex items-center justify-center">
+             {currentProblem && (
+                 <ProblemView 
+                    problem={currentProblem} 
+                    onAnswer={handleAnswer} 
+                 />
+             )}
+          </main>
+
+          <div className="text-center p-2 text-gray-400 text-sm font-bold opacity-50 pb-6">
+            {POSITIVE_MESSAGES[Math.floor(Math.random() * POSITIVE_MESSAGES.length)]}
+          </div>
+        </div>
+      );
+    };
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
