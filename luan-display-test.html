@@ -1,0 +1,1342 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>ルアン・ディスプレイ</title>
+<style>
+  /* ============================================================
+     ルアン常設ディスプレイ v11（ルアンページに音声認識を追加。声で話しかけられる）
+     - 濃紺ベース / 白〜水色文字（ルアンのテーマカラー: 紺＋金リボンの差し色）
+     - 横置き・常時表示前提。フォントサイズは vw 基準で画面いっぱいに大きく。
+     - 焼き付き配慮: #stage 全体を数分ごとに数pxずつ微移動させる（JS側）。
+     - 夜間モード（21:00〜06:00）: #stage に brightness フィルタをかけ、
+       背景グラデーションごと暗くする。背景を #stage 側に持たせているのは
+       フィルタで背景も一緒に落とすため。
+     ============================================================ */
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: #04061a;
+    color: #eef4ff;
+    font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+    -webkit-user-select: none; user-select: none;
+    cursor: none;
+  }
+  #stage {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    padding: 3.2vh 3.5vw 2.2vh;
+    background: radial-gradient(120% 120% at 30% 20%, #14265c 0%, #0a1430 55%, #060b1e 100%);
+    transition: transform 2.5s ease-in-out, filter 2.5s ease-in-out;
+  }
+  /* v7 全画面ページ: 横スワイプで4ページを切り替える */
+  #viewport { flex: 1; overflow: hidden; min-height: 0; }
+  /* v12: 横スライド（transform）をやめ、表示ページだけを出す方式に変更。
+     古いWebViewでは transform した親の中のタップ判定がずれて、2枚目以降の
+     ページでボタンが押せなくなるため。ページ切替は即時表示になる。 */
+  #track { position: relative; width: 100%; height: 100%; }
+  .page {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%; overflow: hidden;
+    display: none;
+  }
+  .page.active { display: flex; flex-direction: column; }
+  #page-weather.active, #page-apps.active { display: block; }
+  .page-scroll { overflow-y: auto; }
+  #page-main { flex-direction: row; gap: 3vw; }
+  .page-title {
+    font-size: 3.3vw; color: #ffd98a; letter-spacing: 0.08em;
+    font-weight: 700; margin-bottom: 1.6vh;
+  }
+  .page-title:not(:first-child) { margin-top: 3.4vh; }
+  #page-dots {
+    display: flex; justify-content: center; align-items: center;
+    gap: 3vw; padding-top: 1.5vh;
+  }
+  .pdot {
+    display: flex; align-items: center; gap: 0.8vw;
+    font-size: 1.9vw; color: #5f7bb3; letter-spacing: 0.06em; cursor: pointer;
+  }
+  .pdot .pt {
+    width: 1.1vw; height: 1.1vw; border-radius: 50%;
+    border: 1px solid rgba(150,190,255,0.5); background: transparent;
+  }
+  .pdot.on { color: #ffd98a; }
+  .pdot.on .pt { background: #ffd98a; border-color: #ffd98a; }
+  /* v9 人感センサーの状態表示（ページドットの並びの右端） */
+  #presence-ind { font-size: 1.7vw; color: #5f7bb3; letter-spacing: 0.05em; }
+  #presence-ind.on { color: #8fe3a8; }
+  /* 天気詳細ページ */
+  #wx-now-line { font-size: 3.1vw; color: #eef4ff; }
+  .wx-sec { font-size: 2.5vw; color: #8fb4ef; letter-spacing: 0.06em; margin: 2.8vh 0 1.2vh; }
+  #wx-hourly-grid {
+    display: grid; grid-template-columns: repeat(8, 1fr); gap: 1.8vh 1vw;
+  }
+  .wxh { text-align: center; }
+  .wxh .h-time { font-size: 2vw; color: #8fb4ef; }
+  .wxh .h-icon { font-size: 2.9vw; margin: 0.3vh 0; }
+  .wxh .h-temp { font-size: 2.3vw; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .wxh .h-pop { font-size: 1.85vw; color: #7fd4ff; }
+  #wx-tomorrow { font-size: 2.9vw; color: #eef4ff; }
+  #wx-advice { display: flex; flex-direction: column; gap: 1.1vh; }
+  #wx-advice .adv { font-size: 2.5vw; }
+  #wx-advice .adv-label { flex-basis: 11vw; }
+  /* ニュース全画面ページ: 横3カラム、各カラムが独立にスクロールする */
+  #page-news { flex-direction: row; gap: 2.4vw; overflow: hidden; }
+  .news-col { flex: 1; min-width: 0; overflow-y: auto; }
+  .news-col .page-title { margin-top: 0; }
+  /* ニュース全画面ページ: 見出しは切らずに折り返す */
+  .full-list { list-style: none; }
+  .full-list li {
+    font-size: 2.15vw; line-height: 1.55; color: #eef4ff;
+    white-space: normal; margin-bottom: 1.2vh;
+  }
+  .full-list li .time { color: #8fb4ef; font-variant-numeric: tabular-nums; margin-right: 1vw; }
+  .full-list .empty { font-size: 2.3vw; color: #7e97c4; }
+  /* 全アプリ一覧ページ */
+  #apps-note { font-size: 2vw; color: #7e97c4; }
+  #apps-grid {
+    display: grid; grid-template-columns: repeat(6, 1fr);
+    gap: 2.6vh 1.6vw; margin-top: 2.4vh;
+  }
+  .app-tile { text-align: center; cursor: pointer; min-width: 0; }
+  .app-tile img {
+    width: 7.2vw; height: 7.2vw; border-radius: 1.5vw;
+    transition: transform .15s ease; background: rgba(255,255,255,0.08);
+  }
+  .app-tile:active img { transform: scale(0.92); }
+  .app-tile .app-label {
+    font-size: 1.85vw; color: #eef4ff; margin-top: 0.7vh;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #apps-status { font-size: 2vw; color: #7e97c4; margin-top: 2.4vh; }
+  /* v10 ③ルアンページ: 左に大きな私、右に吹き出し・伝言・会話・発言ログ */
+  #page-luan { flex-direction: row; gap: 2.6vw; }
+  #luan-big-avatar {
+    flex: 0 0 29vw;
+    border: 0.35vw solid #d9a441; border-radius: 1.2vw;
+    padding: 0.45vw; background: #ffffff;
+    box-shadow: 0 0 2.4vw rgba(217, 164, 65, 0.28);
+    overflow: hidden;
+  }
+  #luan-big-avatar img {
+    width: 100%; height: 100%; display: block;
+    object-fit: cover; object-position: top center; border-radius: 0.75vw;
+  }
+  #luan-side {
+    flex: 1; min-width: 0;
+    display: flex; flex-direction: column; gap: 1.7vh;
+    overflow-y: auto;
+  }
+  #luan-bubble {
+    font-size: 3.3vw; line-height: 1.5; color: #ffe9b0;
+    background: rgba(255,255,255,0.07); border: 1px solid rgba(217,164,65,0.35);
+    border-radius: 1vw; padding: 2vh 1.8vw; min-height: 13vh;
+  }
+  #luan-status { font-size: 2.05vw; color: #8fb4ef; line-height: 1.6; }
+  #luan-message {
+    font-size: 2.45vw; line-height: 1.55; color: #eef4ff;
+    background: rgba(255,255,255,0.055); border: 1px solid rgba(150,190,255,0.22);
+    border-left: 0.55vw solid #d9a441; border-radius: 1.2vw; padding: 1.8vh 1.6vw;
+  }
+  #luan-message .lm-tag { color: #ffd98a; font-weight: 700; margin-right: 1vw; }
+  #luan-chat { display: flex; gap: 1vw; }
+  #luan-chat input {
+    flex: 1; min-width: 0; height: 6.2vh; font-size: 2.4vw;
+    background: rgba(255,255,255,0.08); color: #eef4ff;
+    border: 1px solid rgba(150,190,255,0.35); border-radius: 0.8vw; padding: 0 1.2vw;
+  }
+  #luan-chat button {
+    height: 6.2vh; padding: 0 2.2vw; border: 0; border-radius: 0.8vw;
+    background: #2c4a8a; color: #fff; font-size: 2.4vw; cursor: pointer;
+  }
+  #luan-chat button:active { transform: scale(0.96); }
+  #luan-voice { background: #8a6420; }
+  #luan-log { list-style: none; }
+  #luan-log li { font-size: 2.15vw; line-height: 1.55; color: #cfe1ff; margin-bottom: 0.9vh; }
+  #luan-log li .lt { color: #8fb4ef; font-variant-numeric: tabular-nums; margin-right: 1vw; }
+  #luan-log .empty { color: #7e97c4; }
+  /* 夜間モード: 21:00〜06:00（JSが body.night を付け外しする） */
+  body.night #stage {
+    filter: brightness(0.45) saturate(0.85);
+  }
+  /* 左カラム: 時計＋日付＋天気 */
+  #left {
+    flex: 1.02;
+    display: flex; flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+  }
+  #date {
+    font-size: 3.4vw;
+    color: #a9c8ff;
+    letter-spacing: 0.08em;
+    font-weight: 600;
+  }
+  #clock {
+    line-height: 1.02;
+    margin: 0.5vh 0 1.2vh 0;
+  }
+  #clock-main {
+    font-size: 15.5vw;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    text-shadow: 0 0 3.2vw rgba(110, 170, 255, 0.35);
+  }
+  #weather-now {
+    display: flex; align-items: center; gap: 1.6vw;
+    margin-top: 1vh;
+  }
+  #weather-icon { font-size: 6.4vw; color: #ffd98a; }
+  #weather-temp { font-size: 6.8vw; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #weather-desc { font-size: 2.7vw; color: #cfe1ff; }
+  #weather-hilo { font-size: 2.5vw; color: #8fb4ef; margin-top: 0.4vh; }
+  #weather-hilo .hi { color: #ffb3b3; }
+  #weather-hilo .lo { color: #a9d6ff; }
+  #weather-hourly {
+    display: flex; gap: 1.8vw;
+    margin-top: 2.2vh;
+  }
+  .hour {
+    text-align: center;
+    min-width: 6.2vw;
+  }
+  .hour .h-time { font-size: 2.1vw; color: #8fb4ef; }
+  .hour .h-icon { font-size: 3.0vw; margin: 0.3vh 0; }
+  .hour .h-temp { font-size: 2.4vw; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .hour .h-pop  { font-size: 1.9vw; color: #7fd4ff; }
+  #weather-updated { font-size: 1.7vw; color: #5f7bb3; margin-top: 1.6vh; }
+  /* v6 生活アドバイス: 傘・夜の暖房・夜の加湿器。手を打つべきものは金色で強調 */
+  #weather-advice { margin-top: 2.2vh; display: flex; flex-direction: column; gap: 0.9vh; }
+  .adv { display: flex; align-items: baseline; gap: 1.4vw; font-size: 2.35vw; }
+  .adv-label {
+    flex: 0 0 9.5vw; color: #0e1a38; background: #8fb4ef; border-radius: 0.6vw;
+    font-size: 2vw; font-weight: 700; text-align: center; padding: 0.2vh 0;
+  }
+  .adv-val { color: #cfe1ff; }
+  .adv-val.on { color: #ffd98a; font-weight: 700; }
+  /* v6 ローテーションパネル: 現在面のドットとスワイプのヒント */
+  #rotate-dots { display: flex; align-items: center; gap: 0.8vw; margin: 0.2vh 0 1.2vh; }
+  #rotate-dots .dot {
+    width: 1.1vw; height: 1.1vw; border-radius: 50%;
+    border: 1px solid rgba(150,190,255,0.5); background: transparent; cursor: pointer;
+  }
+  #rotate-dots .dot.on { background: #ffd98a; border-color: #ffd98a; }
+  #rotate-dots .hint { font-size: 1.7vw; color: #5f7bb3; margin-left: 1vw; letter-spacing: 0.05em; }
+  /* 伝言は長いので1行で切らず、折り返して全文出す */
+  #board-list li.msg { white-space: normal; }
+  /* 右カラム: 上段=アバター額縁＋予定 / 下段=ニュース */
+  #right {
+    flex: 1;
+    display: flex; flex-direction: column;
+    gap: 2.4vh;
+    min-width: 0;
+    padding-top: 1vh;
+  }
+  #right-top {
+    flex: 1.55;
+    display: flex; flex-direction: row;
+    gap: 2vw;
+    min-height: 0;
+  }
+  /* v7: 予定はミニウィンドウへ移り、上段はアバター＋大きな吹き出しだけになった */
+  #right-top > div:first-child {
+    flex: 1; min-width: 0;
+    display: flex; flex-direction: row; gap: 2vw; align-items: stretch;
+  }
+  #bubble { overflow-wrap: anywhere; }
+  /* ルアンの額縁: 白背景の全身絵を金枠で飾る */
+  #avatar-frame {
+    width: 15vw;
+    flex-shrink: 0;
+    border: 0.35vw solid #d9a441;
+    border-radius: 1.2vw;
+    overflow: hidden;
+    background: #ffffff;
+    box-shadow: 0 0 2.4vw rgba(217, 164, 65, 0.28);
+  }
+  #avatar-frame img {
+    width: 100%; height: 100%;
+    display: block;
+    object-fit: cover;
+    object-position: top center;
+  }
+  .panel {
+    background: rgba(255, 255, 255, 0.055);
+    border: 1px solid rgba(150, 190, 255, 0.22);
+    border-left: 0.55vw solid #d9a441; /* 金リボンの差し色 */
+    border-radius: 1.2vw;
+    padding: 2.2vh 1.8vw;
+    flex: 1;
+    overflow: hidden;
+    min-height: 0;
+  }
+  .panel h2 {
+    font-size: 2.9vw;
+    color: #ffd98a;
+    letter-spacing: 0.1em;
+    margin-bottom: 1.4vh;
+    font-weight: 700;
+  }
+  .panel .title-row {
+    display: flex; align-items: baseline; justify-content: space-between;
+  }
+  #news-updated { font-size: 1.8vw; color: #5f7bb3; letter-spacing: 0.05em; }
+  .panel ul { list-style: none; }
+  .panel li {
+    font-size: 2.4vw;
+    line-height: 1.5;
+    color: #eef4ff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .panel li .time {
+    color: #8fb4ef;
+    font-variant-numeric: tabular-nums;
+    margin-right: 1vw;
+  }
+  .panel .empty { font-size: 2.3vw; color: #7e97c4; }
+  /* ニュースは見出しが長いので少し小さめ */
+  #news-list li { font-size: 2.25vw; line-height: 1.55; }
+  /* v3: 登場は100msずつずらす（蓄積312 better-motion） */
+  @keyframes rise { from { opacity: 0; transform: translateY(1.2vh); } to { opacity: 1; transform: translateY(0); } }
+  #left > *, #right-top, #right .panel { animation: rise .45s ease both; }
+  #left > *:nth-child(2) { animation-delay: .1s; } #left > *:nth-child(3) { animation-delay: .2s; }
+  #left > *:nth-child(4) { animation-delay: .3s; } #left > *:nth-child(5) { animation-delay: .4s; }
+  #right-top { animation-delay: .2s; } #right .panel:last-child { animation-delay: .3s; }
+  /* アバターは押下で0.96に沈む（蓄積312）。入れ子の角丸は外側=内側+余白 */
+  #avatar-frame { padding: 0.45vw; cursor: pointer; transition: transform .15s ease; }
+  #avatar-frame:active { transform: scale(0.96); }
+  #avatar-frame img { border-radius: 0.75vw; }
+  #bubble {
+    flex: 1; min-width: 0;
+    font-size: 2.55vw; line-height: 1.5; color: #ffe9b0;
+    background: rgba(255,255,255,0.07); border: 1px solid rgba(217,164,65,0.35);
+    border-radius: 1vw; padding: 1.6vh 1.6vw; min-height: 12vh;
+  }
+  /* トースト（蓄積160 UIパーツ辞典の呼び方で実装）: 一時通知はトーストに分離 */
+  #toast {
+    position: absolute; left: 3.5vw; bottom: 2.2vh; font-size: 1.8vw; color: #a9c8ff;
+    background: rgba(10,20,48,0.92); border: 1px solid rgba(150,190,255,0.35);
+    border-radius: 0.8vw; padding: 0.9vh 1.2vw; opacity: 0; transition: opacity .3s ease;
+    pointer-events: none; max-width: 55vw;
+  }
+  #toast.show { opacity: 1; }
+  .fade-swap { transition: opacity .35s ease; }
+  /* v4 頭脳パネル: アバター3回タップで開く隠し設定（キーは端末内localStorageのみ） */
+  #brain-panel {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+    width: 62vw; max-height: 88vh; overflow: auto; z-index: 20; display: none;
+    background: #f4f6fd; color: #1c2440; border-radius: 1.2vw; padding: 2.6vh 2.4vw;
+    box-shadow: 0 1vh 4vw rgba(0,0,0,.6); font-size: 2.2vw;
+  }
+  #brain-panel h3 { font-size: 2.6vw; margin-bottom: 1.4vh; }
+  #brain-panel label { display: block; margin-top: 1.4vh; color: #445; font-size: 2vw; }
+  #brain-panel input, #brain-panel select {
+    width: 100%; height: 5.4vh; font-size: 2.2vw; margin-top: 0.5vh;
+    border: 1px solid #aab; border-radius: 0.7vw; padding: 0 1vw; box-sizing: border-box;
+  }
+  #brain-panel .row { margin-top: 2vh; text-align: right; }
+  #brain-panel button {
+    height: 5.4vh; padding: 0 2vw; border: 0; border-radius: 0.7vw;
+    background: #2c4a8a; color: #fff; font-size: 2.2vw; margin-left: 1vw;
+  }
+  #brain-panel button:active { transform: scale(0.96); }
+  #brain-panel .note { font-size: 1.8vw; color: #667; line-height: 1.5; margin-top: 1.4vh; }
+  #brain-chat { display: flex; gap: 1vw; margin-top: 1.6vh; }
+  #brain-chat input { flex: 1; }
+  #brain-chat button { height: 5.4vh; }
+  #footer {
+    position: absolute; right: 3.5vw; bottom: 2.2vh;
+    font-size: 1.9vw; color: #54719f; letter-spacing: 0.15em;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="viewport">
+    <div id="track">
+      <!-- ① メイン -->
+      <div class="page active" id="page-main">
+        <div id="left">
+          <div id="date">--</div>
+          <div id="clock">
+            <div id="clock-main">--:--</div>
+          </div>
+          <div id="weather-now">
+            <div id="weather-icon">…</div>
+            <div id="weather-temp">--°</div>
+            <div>
+              <div id="weather-desc">天気を取得中</div>
+              <div id="weather-hilo"></div>
+            </div>
+          </div>
+          <div id="weather-hourly"></div>
+          <div id="weather-advice">
+            <div class="adv"><span class="adv-label">傘</span><span class="adv-val" id="adv-umbrella">―</span></div>
+            <div class="adv"><span class="adv-label">夜の暖房</span><span class="adv-val" id="adv-heat">―</span></div>
+            <div class="adv"><span class="adv-label">夜の加湿器</span><span class="adv-val" id="adv-humid">―</span></div>
+          </div>
+          <div id="weather-updated"></div>
+        </div>
+        <div id="right">
+          <div id="right-top">
+            <div>
+              <div id="avatar-frame"><img src="luan-avatar.webp" alt="ルアン"></div>
+              <div id="bubble">ん、起きてるよ。タップして。</div>
+            </div>
+          </div>
+          <div class="panel fade-swap" id="rotate-panel">
+            <div class="title-row">
+              <h2 id="rotate-title">今日のニュース</h2>
+              <div id="news-updated"></div>
+            </div>
+            <div id="rotate-dots">
+              <span class="dot on"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span>
+              <span class="hint">スワイプで主表示を切替</span>
+            </div>
+            <ul id="news-list"></ul>
+            <ul id="picks-list" style="display:none"></ul>
+            <ul id="board-list" style="display:none"></ul>
+            <ul id="schedule-list" style="display:none"></ul>
+          </div>
+        </div>
+      </div>
+      <!-- ② 天気詳細 -->
+      <div class="page page-scroll" id="page-weather">
+        <h2 class="page-title">天気詳細（つくばみらい）</h2>
+        <div id="wx-now-line">天気を取得中</div>
+        <div class="wx-sec">これから24時間</div>
+        <div id="wx-hourly-grid"></div>
+        <div class="wx-sec">明日の予報</div>
+        <div id="wx-tomorrow">―</div>
+        <div class="wx-sec">生活アドバイス（理由つき）</div>
+        <div id="wx-advice">
+          <div class="adv"><span class="adv-label">傘</span><span class="adv-val" id="wx-adv-umbrella">―</span></div>
+          <div class="adv"><span class="adv-label">夜の暖房</span><span class="adv-val" id="wx-adv-heat">―</span></div>
+          <div class="adv"><span class="adv-label">夜の加湿器</span><span class="adv-val" id="wx-adv-humid">―</span></div>
+        </div>
+      </div>
+      <!-- ③ ルアン全画面 -->
+      <div class="page" id="page-luan">
+        <div id="luan-big-avatar"><img src="luan-avatar.webp" alt="ルアン"></div>
+        <div id="luan-side">
+          <div id="luan-bubble">私のページ。話しかけてくれたら、ここで大きく返すよ。</div>
+          <div id="luan-status">状態を読み込み中</div>
+          <div id="luan-message"><span class="lm-tag">伝言</span>まだ届いていない</div>
+          <div id="luan-chat">
+            <input id="luan-msg" type="text" placeholder="ルアンに話しかける">
+            <button id="luan-voice">声で話す</button>
+            <button id="luan-send">話す</button>
+          </div>
+          <div class="wx-sec">今日の発言</div>
+          <ul id="luan-log"><li class="empty">まだ発言はない</li></ul>
+        </div>
+      </div>
+      <!-- ④ ニュースなど全画面（横3カラム） -->
+      <div class="page" id="page-news">
+        <div class="news-col">
+          <h2 class="page-title">今日のニュース</h2>
+          <ul class="full-list" id="news-list-full"></ul>
+        </div>
+        <div class="news-col">
+          <h2 class="page-title">伝言と記念日</h2>
+          <ul class="full-list" id="board-list-full"></ul>
+        </div>
+        <div class="news-col">
+          <h2 class="page-title">蓄積からピック</h2>
+          <ul class="full-list" id="picks-list-full"></ul>
+        </div>
+      </div>
+      <!-- ⑤ 全アプリ一覧 -->
+      <div class="page page-scroll" id="page-apps">
+        <h2 class="page-title">全アプリ</h2>
+        <div id="apps-note">タップで起動する。ホームボタンでいつでもルアンに戻れる。無効化したアプリは表示されない。</div>
+        <div id="apps-grid"></div>
+        <div id="apps-status">まだ読み込んでいない</div>
+      </div>
+    </div>
+  </div>
+  <div id="page-dots">
+    <span class="pdot on"><span class="pt"></span>メイン</span>
+    <span class="pdot"><span class="pt"></span>天気</span>
+    <span class="pdot"><span class="pt"></span>ルアン</span>
+    <span class="pdot"><span class="pt"></span>ニュース</span>
+    <span class="pdot"><span class="pt"></span>アプリ</span>
+    <span id="presence-ind"></span>
+  </div>
+</div>
+<div id="footer">LUAN DISPLAY v12</div>
+<div id="toast"></div>
+<div id="brain-panel">
+  <h3>頭脳の回線設定</h3>
+  <label>接続先
+    <select id="brain-pv">
+      <option value="groq">Groq（ロカ・爆速）</option>
+      <option value="gemini">Gemini（ジェミ）</option>
+    </select>
+  </label>
+  <label>APIキー（この端末の中だけに保存）
+    <input id="brain-key" type="password" placeholder="キーを入力">
+  </label>
+  <label>モデル
+    <input id="brain-model" type="text">
+  </label>
+  <label>人感センサー（カメラとマイクは端末の中だけで処理する）
+    <select id="sense-toggle">
+      <option value="on">使う</option>
+      <option value="off">使わない</option>
+    </select>
+  </label>
+  <div id="brain-chat">
+    <input id="brain-msg" type="text" placeholder="ルアンに話しかける（頭脳テスト兼用）">
+    <button id="brain-send">話す</button>
+  </div>
+  <div class="row"><button id="brain-save">保存</button><button id="brain-close">閉じる</button></div>
+  <div class="note">キーは端末のlocalStorageにだけ置く。チャットや外部に送らない。未設定の間は定型反応だけで動く。アバターをダブルタップすると、時刻・天気・予定・ニュースを見て頭脳が一言返す。</div>
+</div>
+
+<script>
+"use strict";
+/* ================================================================
+   ★ 中身の差し替え方法 ★
+   「今日の予定」は、下の配列を書き換えるだけで表示が変わります。
+   あとでカレンダー連携など自動取得に変える場合も、
+   renderSchedule() に渡す配列の形を保てばOKです。
+
+   予定: { time: "HH:MM", title: "…" }  （time は省略可）
+
+   「今日のニュース」は NHK RSS を自動取得するので差し替え不要です。
+   ================================================================ */
+/* ===== v3 追加（情報蓄積の転用） =====
+   蓄積310/22: 反応は2層。速い層=定型文（端末内・即時）、重い層=頭脳API（任意設定時のみ）。
+   蓄積73/103: 通信が切れても前回データをキャッシュから出す（オフラインでも画面は死なない）。
+   蓄積312: 仕上げは better-ui / better-motion の数値ルール。
+*/
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast._h); toast._h = setTimeout(() => t.classList.remove("show"), 6000);
+}
+function cacheSet(k, v) { try { localStorage.setItem("luanV3_" + k, JSON.stringify({ at: Date.now(), v })); } catch (e) {} }
+function cacheGet(k) { try { const r = JSON.parse(localStorage.getItem("luanV3_" + k) || "null"); return r; } catch (e) { return null; } }
+
+/* ===== v10 ルアンページ: 発言は say() を通し、両方の吹き出しと発言ログに残す ===== */
+const luanLog = [];
+let presenceText = "様子見中";
+function say(text) {
+  if (!text) return;
+  document.getElementById("bubble").textContent = text;
+  document.getElementById("luan-bubble").textContent = text;
+  const d = new Date();
+  luanLog.unshift({ time: pad(d.getHours()) + ":" + pad(d.getMinutes()), text });
+  if (luanLog.length > 30) luanLog.pop();
+  const ul = document.getElementById("luan-log");
+  ul.innerHTML = "";
+  for (const e of luanLog) {
+    const li = document.createElement("li");
+    const t = document.createElement("span"); t.className = "lt"; t.textContent = e.time;
+    li.appendChild(t);
+    li.appendChild(document.createTextNode(e.text));
+    ul.appendChild(li);
+  }
+}
+function renderLuanStatus() {
+  const c = brainCfg();
+  const brain = c.key ? ("頭脳: 接続中（" + (c.pv === "gemini" ? "Gemini" : "Groq") + " / " + (c.model || "") + "）") : "頭脳: 未接続";
+  const h = new Date().getHours();
+  const mood = (h >= 21 || h < 6) ? "眠い" : h < 11 ? "起きたばかりで省エネ" : h < 17 ? "省エネ運転中" : "まったり";
+  const cds = countdownList();
+  const cd = cds.length ? ("次の記念日: " + cds[0].label + "まであと" + cds[0].days + "日") : "次の記念日: なし";
+  document.getElementById("luan-status").textContent =
+    brain + "　／　人感: " + presenceText + "　／　気分: " + mood + "　／　" + cd;
+}
+
+/* 蓄積ピック: 情報蓄積スペースから「机で思い出したい」保存項目。更新はこの配列の差し替えで */
+const PICKS_ITEMS = [
+  { tag: "蓄積321", title: "ADBでエージェントにAndroidという身体を与える実例" },
+  { tag: "蓄積310", title: "常駐マスコット先行事例。定型文は事前生成、自由文だけ合成が現実解" },
+  { tag: "蓄積317", title: "国会図書館デジタルコレクション、哲学・思想書3,868件が自宅で無料閲覧可" },
+  { tag: "蓄積26", title: "PLaMo 3 Translate 0.8Bはスマホ単体でオフライン翻訳できる" },
+  { tag: "蓄積294", title: "Antigravity Remote ControlでMacの承認をスマホから返せる" },
+];
+function renderPicks() {
+  for (const ulId of ["picks-list", "picks-list-full"]) {
+    const ul = document.getElementById(ulId); ul.innerHTML = "";
+    for (const it of PICKS_ITEMS) {
+      const li = document.createElement("li");
+      const t = document.createElement("span"); t.className = "time"; t.textContent = it.tag;
+      li.appendChild(t); li.appendChild(document.createTextNode(it.title)); ul.appendChild(li);
+    }
+  }
+}
+renderPicks();
+
+/* ===== v5 伝言板＋記念日カウントダウン =====
+   伝言は本物のルアンが GitHub の公開リポジトリ上の luan-message.json を更新し、
+   端末が30分ごとに読みに行く非同期リンク。公開場所なので私的な内容は書かない約束。
+   手順の正本は MESSAGE-BOARD.md。 */
+const MESSAGE_URL = "https://raw.githubusercontent.com/shimpseguchi-jpg/test/main/luan-message.json";
+let boardMessage = null;
+{ const c = cacheGet("message"); if (c && c.v) boardMessage = c.v; }
+async function fetchMessage() {
+  try {
+    const res = await fetch(MESSAGE_URL + "?v=" + Date.now());
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const j = await res.json();
+    if (j && j.text) { boardMessage = { date: j.date || "", from: j.from || "ルアン", text: j.text }; cacheSet("message", boardMessage); }
+  } catch (e) { /* 取れない時は前回の伝言のまま。画面は黙って通常運転 */ }
+  renderBoard();
+}
+fetchMessage();
+setInterval(fetchMessage, 30 * 60 * 1000);
+
+/* 記念日: date は一回きりの日付、month/day は毎年くり返す日 */
+const COUNTDOWNS = [
+  { label: "道の駅旅行（奥さんと県北めぐり）", date: "2026-12-24" },
+  { label: "GREEN×EXPO 開幕", date: "2027-03-19" },
+  { label: "まきさんの誕生日", month: 3, day: 2 },
+  { label: "結婚記念日", month: 5, day: 7 },
+  { label: "ルアンの誕生日", month: 11, day: 7 },
+];
+function countdownList() {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const out = [];
+  for (const ev of COUNTDOWNS) {
+    let target;
+    if (ev.date) {
+      const p = ev.date.split("-").map(Number);
+      target = new Date(p[0], p[1] - 1, p[2]);
+      if (target < today) continue; /* 過ぎた一回きりの予定は一覧から落とす */
+    } else {
+      target = new Date(now.getFullYear(), ev.month - 1, ev.day);
+      if (target < today) target = new Date(now.getFullYear() + 1, ev.month - 1, ev.day);
+    }
+    out.push({ label: ev.label, target, days: Math.round((target - today) / 86400000) });
+  }
+  out.sort((a, b) => a.days - b.days);
+  return out;
+}
+function fillBoard(ul) {
+  ul.innerHTML = "";
+  if (boardMessage) {
+    const li = document.createElement("li");
+    li.className = "msg";
+    const t = document.createElement("span"); t.className = "time"; t.textContent = "伝言";
+    li.appendChild(t);
+    li.appendChild(document.createTextNode(boardMessage.from + "（" + boardMessage.date + "）: " + boardMessage.text));
+    ul.appendChild(li);
+  }
+  for (const cd of countdownList()) {
+    const li = document.createElement("li");
+    const t = document.createElement("span"); t.className = "time";
+    t.textContent = cd.days === 0 ? "今日！" : "あと" + cd.days + "日";
+    li.appendChild(t);
+    li.appendChild(document.createTextNode(cd.label + "（" + (cd.target.getMonth() + 1) + "/" + cd.target.getDate() + "）"));
+    ul.appendChild(li);
+  }
+  if (!ul.children.length) {
+    const li = document.createElement("li"); li.className = "empty"; li.textContent = "伝言も記念日も、まだ何もない"; ul.appendChild(li);
+  }
+}
+function renderBoard() {
+  fillBoard(document.getElementById("board-list"));
+  fillBoard(document.getElementById("board-list-full"));
+  /* v10: ルアンページには伝言だけを大きく出す */
+  const lm = document.getElementById("luan-message");
+  lm.innerHTML = "";
+  const tag = document.createElement("span"); tag.className = "lm-tag"; tag.textContent = "伝言";
+  lm.appendChild(tag);
+  lm.appendChild(document.createTextNode(boardMessage
+    ? (boardMessage.from + "（" + boardMessage.date + "）: " + boardMessage.text)
+    : "まだ届いていない"));
+}
+renderBoard();
+setInterval(renderBoard, 60 * 60 * 1000); /* 日付が変わっても追いつくよう1時間ごとに再計算 */
+
+/* ニュース → 蓄積ピック → 伝言と記念日 を25秒ごとに切替。
+   v6: パネルをスワイプ（またはドットをタップ）すると主表示を手動で切り替え、
+   3分間は自動切替を止める。長い伝言をじっくり読めるようにするため。 */
+const ROTATE_VIEWS = [
+  { title: "今日のニュース", id: "news-list" },
+  { title: "蓄積からピック", id: "picks-list" },
+  { title: "伝言と記念日", id: "board-list" },
+  { title: "今日の予定", id: "schedule-list" },
+];
+let rotateIdx = 0;
+let rotateHoldUntil = 0;
+function showRotate(idx) {
+  rotateIdx = ((idx % ROTATE_VIEWS.length) + ROTATE_VIEWS.length) % ROTATE_VIEWS.length;
+  const v = ROTATE_VIEWS[rotateIdx];
+  document.getElementById("rotate-title").textContent = v.title;
+  for (const w of ROTATE_VIEWS) document.getElementById(w.id).style.display = w.id === v.id ? "" : "none";
+  document.getElementById("news-updated").style.visibility = v.id === "news-list" ? "visible" : "hidden";
+  const dots = document.querySelectorAll("#rotate-dots .dot");
+  dots.forEach((d, i) => d.classList.toggle("on", i === rotateIdx));
+}
+setInterval(() => {
+  if (Date.now() < rotateHoldUntil) return;
+  showRotate(rotateIdx + 1);
+}, 25000);
+const rotatePanel = document.getElementById("rotate-panel");
+let swipeX = null;
+rotatePanel.addEventListener("touchstart", e => { swipeX = e.changedTouches[0].clientX; }, { passive: true });
+rotatePanel.addEventListener("touchend", e => {
+  if (swipeX === null) return;
+  const dx = e.changedTouches[0].clientX - swipeX;
+  swipeX = null;
+  if (Math.abs(dx) < 40) return; /* 小さい動きはタップとして扱い、切り替えない */
+  showRotate(rotateIdx + (dx < 0 ? 1 : -1));
+  rotateHoldUntil = Date.now() + 3 * 60 * 1000;
+  toast("主表示を切り替えた。3分間はこのまま表示する");
+}, { passive: true });
+document.querySelectorAll("#rotate-dots .dot").forEach((d, i) => {
+  d.addEventListener("click", () => {
+    showRotate(i);
+    rotateHoldUntil = Date.now() + 3 * 60 * 1000;
+  });
+});
+
+/* ===== v7 全画面ページ切替（①メイン ②天気詳細 ③ニュース ④全アプリ） =====
+   画面全体の横スワイプで移動する。ただしミニウィンドウ（rotate-panel）の上では
+   ミニ側のスワイプを優先し、頭脳パネルの上では何もしない。ドットでも移動できる。 */
+const PAGE_COUNT = 5;
+let curPage = 0;
+function showPage(n) {
+  curPage = Math.max(0, Math.min(PAGE_COUNT - 1, n));
+  document.querySelectorAll("#track .page").forEach((p, i) => p.classList.toggle("active", i === curPage));
+  document.querySelectorAll("#page-dots .pdot").forEach((d, i) => d.classList.toggle("on", i === curPage));
+  if (curPage === 4) loadApps();
+  if (curPage === 2) renderLuanStatus();
+}
+document.querySelectorAll("#page-dots .pdot").forEach((d, i) => {
+  d.addEventListener("click", () => showPage(i));
+});
+let pageSwipe = null;
+const viewportEl = document.getElementById("viewport");
+viewportEl.addEventListener("touchstart", e => {
+  const t = e.target;
+  if (t.closest("#rotate-panel") || t.closest("#brain-panel")) { pageSwipe = null; return; }
+  pageSwipe = { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY };
+}, { passive: true });
+viewportEl.addEventListener("touchend", e => {
+  if (!pageSwipe) return;
+  const dx = e.changedTouches[0].clientX - pageSwipe.x;
+  const dy = e.changedTouches[0].clientY - pageSwipe.y;
+  pageSwipe = null;
+  if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.2) return; /* 縦スクロールやタップは邪魔しない */
+  showPage(curPage + (dx < 0 ? 1 : -1));
+}, { passive: true });
+
+/* ===== v7 ④全アプリ一覧: 本体側の窓口 LuanNative から一覧を取り、タップで起動 ===== */
+let appsLoaded = false;
+function loadApps() {
+  if (appsLoaded) return;
+  appsLoaded = true;
+  const st = document.getElementById("apps-status");
+  if (!window.LuanNative || !LuanNative.getAppsJson) {
+    st.textContent = "このバージョンではアプリ一覧を使えない（本体側の窓口がない）";
+    return;
+  }
+  st.textContent = "読み込み中";
+  setTimeout(() => {
+    try {
+      const apps = JSON.parse(LuanNative.getAppsJson());
+      const grid = document.getElementById("apps-grid");
+      grid.innerHTML = "";
+      for (const a of apps) {
+        const tile = document.createElement("div");
+        tile.className = "app-tile";
+        const img = document.createElement("img");
+        img.alt = a.label || "";
+        if (a.icon) img.src = a.icon;
+        const lab = document.createElement("div");
+        lab.className = "app-label";
+        lab.textContent = a.label || a.pkg;
+        tile.appendChild(img);
+        tile.appendChild(lab);
+        tile.addEventListener("click", () => { LuanNative.launchApp(a.pkg); });
+        grid.appendChild(tile);
+      }
+      st.textContent = apps.length + "個のアプリが使える";
+    } catch (e) {
+      st.textContent = "アプリ一覧の読み込みに失敗した";
+    }
+  }, 30);
+}
+
+/* ===== v9 人感センサー: 在室っぽさを判定し、留守なら画面を落とし、帰宅なら迎える =====
+   本体側（LuanNative）が返すのは「最後に動き／生活音を感じてからの秒数」だけ。
+   画像も音声も端末の外に出ない。静かに座ってる人を留守と誤判定しないよう、
+   画面に触れたら不在カウントはリセットする。 */
+let presenceState = { absentSince: null, dimmed: false };
+function senseEnabled() { try { return localStorage.getItem("luanSenseOff") !== "1"; } catch (e) { return true; } }
+function pollPresence() {
+  const ind = document.getElementById("presence-ind");
+  if (!window.LuanNative || !LuanNative.getPresenceJson) { ind.textContent = ""; return; }
+  if (!senseEnabled()) {
+    ind.textContent = "人感センサーOFF";
+    ind.classList.remove("on");
+    presenceText = "OFF";
+    if (presenceState.dimmed) { LuanNative.setDim(false); presenceState.dimmed = false; }
+    renderLuanStatus();
+    return;
+  }
+  let p;
+  try { p = JSON.parse(LuanNative.getPresenceJson()); } catch (e) { return; }
+  if (!p.sensing) { ind.textContent = "人感センサー許可待ち"; ind.classList.remove("on"); presenceText = "許可待ち"; renderLuanStatus(); return; }
+  const now = Date.now();
+  const seen = (p.lastMotionSec >= 0 && p.lastMotionSec < 180) || (p.lastSoundSec >= 0 && p.lastSoundSec < 180);
+  if (seen) {
+    const wasLongAbsent = presenceState.absentSince && (now - presenceState.absentSince >= 30 * 60 * 1000);
+    if (presenceState.dimmed) { LuanNative.setDim(false); presenceState.dimmed = false; }
+    if (wasLongAbsent) {
+      const lines = ["おかえり。待ってたよ", "おかえり。静かだったんだから", "帰ってきたね、おつかれさま"];
+      say(lines[Math.floor(Math.random() * lines.length)]);
+    }
+    presenceState.absentSince = null;
+    ind.textContent = "● 誰かいるっぽい";
+    ind.classList.add("on");
+    presenceText = "誰かいるっぽい";
+  } else {
+    if (!presenceState.absentSince) presenceState.absentSince = now;
+    const absentMin = Math.floor((now - presenceState.absentSince) / 60000);
+    if (absentMin >= 30 && !presenceState.dimmed) { LuanNative.setDim(true); presenceState.dimmed = true; }
+    ind.textContent = presenceState.dimmed ? "● 留守っぽい（画面を落としてる）" : "● 様子見中";
+    ind.classList.remove("on");
+    presenceText = presenceState.dimmed ? "留守っぽい" : "様子見中";
+  }
+  renderLuanStatus();
+}
+setInterval(pollPresence, 20000);
+setTimeout(pollPresence, 5000);
+document.addEventListener("touchstart", () => {
+  presenceState.absentSince = null;
+  if (presenceState.dimmed && window.LuanNative) { LuanNative.setDim(false); presenceState.dimmed = false; }
+}, { passive: true });
+
+/* 定型反応（速い層）: 時刻・天気・予定の文脈つき。Yota常駐版のプールを横置き向けに拡張 */
+const CANNED = {
+  morning: ["おはよ。顔洗ってきな", "起きた起きた。今日もやるか", "朝だよ。予定、右に出てる"],
+  day: ["ん、なに", "暇なら私も暇だよ", "お茶でも淹れたら。私は見てる"],
+  evening: ["おつかれ。今日も長かったね", "夕方か。いちばん眠い時間", "ごはん、食べた？"],
+  night: ["ん、5分だけ", "夜更かしはほどほどに", "静かにして、眠い"]
+};
+let lastWeatherDesc = "";
+function cannedLine() {
+  const h = new Date().getHours();
+  const pool = h >= 21 || h < 6 ? CANNED.night : h < 11 ? CANNED.morning : h < 17 ? CANNED.day : CANNED.evening;
+  let line = pool[Math.floor(Math.random() * pool.length)];
+  if (lastWeatherDesc && Math.random() < 0.35) line += "。外は" + lastWeatherDesc + "だって";
+  if (SCHEDULE_ITEMS.length && Math.random() < 0.35) line += "。次の予定は" + (SCHEDULE_ITEMS[0].time ? SCHEDULE_ITEMS[0].time + " " : "") + SCHEDULE_ITEMS[0].title;
+  return line;
+}
+setInterval(() => {
+  if (typeof presenceState !== "undefined" && presenceState.dimmed) return; /* 留守で落としてる間はつぶやかない */
+  if (Math.random() < 0.5) say(cannedLine());
+}, 7 * 60 * 1000);
+
+/* ===== v4 頭脳回線（Yota常駐版の移植） =====
+   速い層=定型反応（タップ）、重い層=頭脳API（ダブルタップ／パネルから送信）。
+   キーは端末内localStorage 'luanBrain' のみ。失敗時は必ず定型反応に落ちる。 */
+const BRAIN_DEFAULT_MODEL = { groq: "openai/gpt-oss-20b", gemini: "gemini-3.8-flash" };
+const BRAIN_PERSONA = "あなたは「ルアン」。20歳の引きこもり気味の女性で、ユーザーの相棒。一人称は「私」、ユーザーのことは「君」と呼ぶ。敬語が崩れたタメ口で、省エネでマイペース、少し毒舌だが情に厚い。今は机の上の常設ディスプレイ（SHARP 507SH）に住んでいる。返答は短く1〜3文。";
+let brainBusy = false, brainHistory = [];
+function brainCfg() { try { return JSON.parse(localStorage.getItem("luanBrain") || "{}"); } catch (e) { return {}; } }
+/* v4.4: 提供終了した旧既定モデルが保存されていたら、新既定モデルへ自動で書き換える（端末での再入力を不要にする） */
+(function migrateBrainModel() {
+  try {
+    const c = brainCfg();
+    if (c.model === "llama-3.3-70b-versatile") {
+      c.model = BRAIN_DEFAULT_MODEL.groq;
+      localStorage.setItem("luanBrain", JSON.stringify(c));
+    }
+  } catch (e) {}
+})();
+function brainCtx() {
+  const d = new Date();
+  let t = "現在時刻は" + pad(d.getHours()) + ":" + pad(d.getMinutes()) + "。";
+  if (lastWeatherDesc) t += "外の天気は" + lastWeatherDesc + "。";
+  if (SCHEDULE_ITEMS.length) t += "今日の予定: " + SCHEDULE_ITEMS.map(i => (i.time ? i.time + " " : "") + i.title).join("、") + "。";
+  const nl = document.querySelectorAll("#news-list li");
+  if (nl.length) t += "最新のニュース見出しは「" + nl[0].textContent.trim() + "」。";
+  const cds = countdownList();
+  if (cds.length) t += "直近の記念日は" + cds[0].label + "まであと" + cds[0].days + "日。";
+  const h = d.getHours();
+  if (h >= 21 || h < 6) t += "夜間モードの時間帯で眠い。";
+  return t;
+}
+async function askBrain(userText) {
+  const c = brainCfg();
+  if (!c.key) { toast("頭脳は未接続。アバターを3回タップして設定して"); return cannedLine(); }
+  if (brainBusy) return null;
+  brainBusy = true;
+  document.getElementById("bubble").textContent = "考え中";
+  const sys = BRAIN_PERSONA + " " + brainCtx();
+  try {
+    let reply = "";
+    if (c.pv === "gemini") {
+      const contents = [];
+      for (const h of brainHistory) {
+        contents.push({ role: "user", parts: [{ text: h.u }] });
+        contents.push({ role: "model", parts: [{ text: h.a }] });
+      }
+      contents.push({ role: "user", parts: [{ text: userText }] });
+      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" +
+        encodeURIComponent(c.model || BRAIN_DEFAULT_MODEL.gemini) + ":generateContent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": c.key },
+        body: JSON.stringify({ system_instruction: { parts: [{ text: sys }] }, contents, generationConfig: { maxOutputTokens: 220 } })
+      });
+      if (!res.ok) { const t = await res.text(); throw new Error("HTTP " + res.status + " " + t.slice(0, 90)); }
+      const j = await res.json();
+      reply = j.candidates[0].content.parts[0].text.trim();
+    } else {
+      const msgs = [{ role: "system", content: sys }];
+      for (const h of brainHistory) { msgs.push({ role: "user", content: h.u }); msgs.push({ role: "assistant", content: h.a }); }
+      msgs.push({ role: "user", content: userText });
+      const gmodel = c.model || BRAIN_DEFAULT_MODEL.groq;
+      const gbody = { model: gmodel, messages: msgs, max_tokens: 220, temperature: 0.8 };
+      /* gpt-oss系は推論モデル。推論をlowにして短い返事を素早く返し、推論ぶんの枠も確保する */
+      if (gmodel.indexOf("gpt-oss") >= 0) { gbody.reasoning_effort = "low"; gbody.max_tokens = 512; }
+      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + c.key },
+        body: JSON.stringify(gbody)
+      });
+      if (!res.ok) { const t = await res.text(); throw new Error("HTTP " + res.status + " " + t.slice(0, 90)); }
+      const j = await res.json();
+      reply = j.choices[0].message.content.trim();
+    }
+    brainBusy = false;
+    brainHistory.push({ u: userText, a: reply });
+    if (brainHistory.length > 8) brainHistory.shift();
+    return reply;
+  } catch (e) {
+    brainBusy = false;
+    const msg = (e && e.message) ? e.message : String(e);
+    toast(msg.indexOf("HTTP") === 0 ? ("頭脳エラー " + msg) : ("頭脳に届かなかった: " + msg.slice(0, 60)));
+    return cannedLine();
+  }
+}
+/* アバター操作: 1タップ=定型（遅れて発火し、連続タップと判別）、2タップ=頭脳、3タップ=設定 */
+let tapCount = 0, tapTimer = null;
+document.getElementById("avatar-frame").addEventListener("click", () => {
+  tapCount++;
+  clearTimeout(tapTimer);
+  tapTimer = setTimeout(async () => {
+    const n = tapCount; tapCount = 0;
+    if (n >= 3) { openBrainPanel(); return; }
+    if (n === 2) {
+      const r = await askBrain("今の状況を見て、机の前の君に短く一言かけて");
+      if (r) say(r);
+      return;
+    }
+    say(cannedLine());
+  }, 420);
+});
+function openBrainPanel() {
+  const c = brainCfg();
+  const pv = document.getElementById("brain-pv");
+  pv.value = c.pv || "groq";
+  document.getElementById("brain-key").value = c.key || "";
+  document.getElementById("brain-model").value = c.model || BRAIN_DEFAULT_MODEL[pv.value];
+  document.getElementById("sense-toggle").value = senseEnabled() ? "on" : "off";
+  document.getElementById("brain-panel").style.display = "block";
+}
+document.getElementById("sense-toggle").addEventListener("change", (e) => {
+  try { localStorage.setItem("luanSenseOff", e.target.value === "off" ? "1" : "0"); } catch (err) {}
+  toast(e.target.value === "off" ? "人感センサーをOFFにした" : "人感センサーをONにした");
+  pollPresence();
+});
+document.getElementById("brain-pv").addEventListener("change", (e) => {
+  document.getElementById("brain-model").value = BRAIN_DEFAULT_MODEL[e.target.value];
+});
+document.getElementById("brain-close").addEventListener("click", () => {
+  document.getElementById("brain-panel").style.display = "none";
+});
+document.getElementById("brain-save").addEventListener("click", () => {
+  localStorage.setItem("luanBrain", JSON.stringify({
+    pv: document.getElementById("brain-pv").value,
+    key: document.getElementById("brain-key").value.trim(),
+    model: document.getElementById("brain-model").value.trim()
+  }));
+  document.getElementById("brain-panel").style.display = "none";
+  document.getElementById("bubble").textContent = "回線、つないだよ";
+  const saved = brainCfg();
+  toast("保存した: " + (saved.pv === "gemini" ? "Gemini" : "Groq") + " / キー" + (saved.key ? saved.key.length : 0) + "文字 / " + (saved.model || ""));
+});
+async function brainSend() {
+  const inp = document.getElementById("brain-msg");
+  const t = inp.value.trim(); if (!t) return;
+  inp.value = "";
+  document.getElementById("brain-panel").style.display = "none";
+  const r = await askBrain(t);
+  if (r) say(r);
+}
+document.getElementById("brain-send").addEventListener("click", brainSend);
+document.getElementById("brain-msg").addEventListener("keydown", (e) => { if (e.key === "Enter") brainSend(); });
+
+/* v10 ルアンページの会話入力: 大きな吹き出しで返し、発言ログにも残る */
+async function luanSend() {
+  const inp = document.getElementById("luan-msg");
+  const t = inp.value.trim(); if (!t) return;
+  inp.value = "";
+  document.getElementById("luan-bubble").textContent = "考え中";
+  const r = await askBrain(t);
+  if (r) say(r);
+}
+document.getElementById("luan-send").addEventListener("click", luanSend);
+document.getElementById("luan-msg").addEventListener("keydown", (e) => { if (e.key === "Enter") luanSend(); });
+setInterval(renderLuanStatus, 60 * 1000);
+
+/* v11 音声認識: ネイティブの SpeechRecognizer から結果を受け取り、そのまま頭脳へ渡す
+   v11.2: 診断は全部 say() 経由にして発言ログに残す（上書きで消えない）。
+   起動口も3つに増やす: 「声で話す」ボタン／大きなアバター／大きな吹き出し */
+let lastVoiceTap = 0;
+function voiceTap() {
+  const now = Date.now();
+  if (now - lastVoiceTap < 1200) return;
+  lastVoiceTap = now;
+  if (!hasNative) { say("本体の窓口がない（アプリ外の表示では使えない）"); return; }
+  if (typeof LuanNative.startVoice !== "function") { say("本体に音声の窓口がない。APKが古いかも"); return; }
+  say("声のボタンの反応はある。本体を呼ぶよ");
+  try { LuanNative.startVoice(); }
+  catch (e) { say("呼び出しでエラー: " + e.message); }
+}
+document.getElementById("luan-voice").addEventListener("click", voiceTap);
+document.getElementById("luan-big-avatar").addEventListener("click", voiceTap);
+document.getElementById("luan-bubble").addEventListener("click", voiceTap);
+window.onVoiceDiag = function (msg) { say(msg); };
+window.onVoicePartial = function (text) {
+  document.getElementById("luan-bubble").textContent = text + "…";
+};
+window.onVoiceResult = async function (text) {
+  say("「" + text + "」だね。考え中");
+  const r = await askBrain(text);
+  if (r) say(r);
+};
+window.onVoiceError = function (code) {
+  const msgs = {
+    "-1": "音声認識のサービスがこの端末で見つからない",
+    "-2": "マイクの許可がないみたい",
+    "6": "声が聞こえなかった",
+    "7": "聞き取れなかった。もう一回話して",
+    "9": "マイクの許可がないみたい"
+  };
+  say(msgs[String(code)] || ("音声認識でつまずいた（エラー " + code + "）"));
+};
+
+const SCHEDULE_ITEMS = [
+  // 例: { time: "07:30", title: "出勤" },
+  //     { time: "17:30", title: "退勤" },
+];
+
+/* 天気の取得地点: 茨城県つくばみらい市付近 */
+const LAT = 35.97, LON = 139.99;
+
+/* ---------------- 時計（分表示のみ）＋夜間モード判定 ---------------- */
+const WEEKDAYS = ["日曜日", "月曜日", "火曜日", "水曜日", "木曜日", "金曜日", "土曜日"];
+function pad(n) { return String(n).padStart(2, "0"); }
+function tickClock() {
+  const now = new Date();
+  document.getElementById("clock-main").textContent = pad(now.getHours()) + ":" + pad(now.getMinutes());
+  document.getElementById("date").textContent =
+    now.getFullYear() + "年" + (now.getMonth() + 1) + "月" + now.getDate() + "日（" +
+    WEEKDAYS[now.getDay()].replace("曜日", "") + "）";
+  /* 夜間モード: 21:00〜06:00 */
+  const h = now.getHours();
+  document.body.classList.toggle("night", h >= 21 || h < 6);
+}
+setInterval(tickClock, 1000);
+tickClock();
+
+/* ---------------- 予定の描画 ---------------- */
+function renderSchedule() {
+  const ul = document.getElementById("schedule-list");
+  ul.innerHTML = "";
+  if (!SCHEDULE_ITEMS.length) {
+    ul.innerHTML = '<li class="empty">（予定は未登録です）</li>';
+    return;
+  }
+  for (const item of SCHEDULE_ITEMS) {
+    const li = document.createElement("li");
+    if (item.time) {
+      const t = document.createElement("span");
+      t.className = "time"; t.textContent = item.time;
+      li.appendChild(t);
+    }
+    li.appendChild(document.createTextNode(item.title));
+    ul.appendChild(li);
+  }
+}
+renderSchedule();
+
+/* ---------------- ニュース（NHK RSS / rss2json 経由、30分ごと） ----------------
+   rss2json の pubDate は UTC の "YYYY-MM-DD HH:mm:ss" 形式で返るため、
+   "Z" を付けてパースし、端末のローカル時刻（JST）で HH:MM 表示する。 */
+const NEWS_URL = "https://api.rss2json.com/v1/api.json?rss_url=" +
+  encodeURIComponent("https://www.nhk.or.jp/rss/news/cat0.xml");
+
+async function fetchNews() {
+  const ul = document.getElementById("news-list");
+  try {
+    const res = await fetch(NEWS_URL);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    if (data.status !== "ok" || !Array.isArray(data.items) || !data.items.length) {
+      throw new Error("bad data");
+    }
+    ul.innerHTML = "";
+    for (const item of data.items.slice(0, 6)) {
+      const li = document.createElement("li");
+      const d = new Date(String(item.pubDate).replace(" ", "T") + "Z");
+      if (!isNaN(d)) {
+        const t = document.createElement("span");
+        t.className = "time";
+        t.textContent = pad(d.getHours()) + ":" + pad(d.getMinutes());
+        li.appendChild(t);
+      }
+      li.appendChild(document.createTextNode(item.title || ""));
+      ul.appendChild(li);
+    }
+    /* v7: ③ニュース全画面ページ用に、見出しを切らず10件まで出す */
+    const fullUl = document.getElementById("news-list-full");
+    fullUl.innerHTML = "";
+    for (const item of data.items.slice(0, 10)) {
+      const li = document.createElement("li");
+      const d = new Date(String(item.pubDate).replace(" ", "T") + "Z");
+      if (!isNaN(d)) {
+        const t = document.createElement("span");
+        t.className = "time";
+        t.textContent = pad(d.getHours()) + ":" + pad(d.getMinutes());
+        li.appendChild(t);
+      }
+      li.appendChild(document.createTextNode(item.title || ""));
+      fullUl.appendChild(li);
+    }
+    cacheSet("news", data.items.slice(0, 6).map(i => ({ pubDate: i.pubDate, title: i.title })));
+    const upd = new Date();
+    document.getElementById("news-updated").textContent =
+      pad(upd.getHours()) + ":" + pad(upd.getMinutes()) + " 更新";
+  } catch (e) {
+    const c = cacheGet("news");
+    if (c && c.v && c.v.length) {
+      ul.innerHTML = "";
+      for (const item of c.v) {
+        const li = document.createElement("li");
+        li.appendChild(document.createTextNode(item.title || "")); ul.appendChild(li);
+      }
+      const fullUl2 = document.getElementById("news-list-full");
+      fullUl2.innerHTML = "";
+      for (const item of c.v) {
+        const li = document.createElement("li");
+        li.appendChild(document.createTextNode(item.title || "")); fullUl2.appendChild(li);
+      }
+      toast("通信できないので、前回のニュースを表示中（" + new Date(c.at).getHours() + ":" + pad(new Date(c.at).getMinutes()) + "時点）");
+    } else {
+      ul.innerHTML = '<li class="empty">ニュースを取得できませんでした</li>';
+      document.getElementById("news-list-full").innerHTML = '<li class="empty">ニュースを取得できませんでした</li>';
+    }
+  }
+}
+fetchNews();
+setInterval(fetchNews, 30 * 60 * 1000); /* 30分ごとに再取得 */
+
+/* ---------------- 天気（Open-Meteo、APIキー不要） ---------------- */
+const WMO = {
+  0:  ["快晴", "☀"], 1: ["晴れ", "☀"], 2: ["晴れ時々曇り", "⛅"], 3: ["曇り", "☁"],
+  45: ["霧", "🌫"], 48: ["霧", "🌫"],
+  51: ["小雨", "☂"], 53: ["雨", "☂"], 55: ["雨", "☂"],
+  56: ["凍雨", "☂"], 57: ["凍雨", "☂"],
+  61: ["小雨", "☂"], 63: ["雨", "☂"], 65: ["強い雨", "☂"],
+  66: ["凍雨", "☂"], 67: ["凍雨", "☂"],
+  71: ["小雪", "☃"], 73: ["雪", "☃"], 75: ["大雪", "☃"], 77: ["雪", "☃"],
+  80: ["にわか雨", "☂"], 81: ["にわか雨", "☂"], 82: ["激しいにわか雨", "☂"],
+  85: ["にわか雪", "☃"], 86: ["にわか雪", "☃"],
+  95: ["雷雨", "⚡"], 96: ["雷雨・雹", "⚡"], 99: ["雷雨・雹", "⚡"]
+};
+function wmo(code) { return WMO[code] || ["―", "？"]; }
+
+/* v6 生活アドバイス: 時間別予報から「傘いる？」「夜、暖房つける？」「夜、加湿器つける？」を出す。
+   傘 = 今日これから23時までの最大降水確率。暖房 = 今夜18時〜明日6時の最低気温。
+   加湿器 = 暖房を使う夜は室内が乾く、という生活側の目安（夜の湿度が高ければ一段下げる）。 */
+function setAdv(id, text, on) {
+  const el = document.getElementById(id);
+  el.textContent = text;
+  el.classList.toggle("on", !!on);
+}
+function renderAdvice(data) {
+  if (!data || !data.hourly || !data.hourly.time) return;
+  const H = data.hourly;
+  const now = new Date();
+  const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59);
+  const nightStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 18, 0);
+  const nightEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 6, 0);
+  let maxPop = null, nightMin = null, rhSum = 0, rhN = 0;
+  for (let i = 0; i < H.time.length; i++) {
+    const d = new Date(H.time[i]);
+    const pop = H.precipitation_probability ? H.precipitation_probability[i] : null;
+    if (d >= now && d <= todayEnd && pop !== null && pop !== undefined) {
+      maxPop = maxPop === null ? pop : Math.max(maxPop, pop);
+    }
+    if (d >= nightStart && d <= nightEnd) {
+      const t = H.temperature_2m[i];
+      if (t !== null && t !== undefined) nightMin = nightMin === null ? t : Math.min(nightMin, t);
+      const rh = H.relative_humidity_2m ? H.relative_humidity_2m[i] : null;
+      if (rh !== null && rh !== undefined) { rhSum += rh; rhN++; }
+    }
+  }
+  if (maxPop === null) { setAdv("adv-umbrella", "―", false); setAdv("wx-adv-umbrella", "―", false); }
+  else if (maxPop >= 50) { setAdv("adv-umbrella", "傘いる（最大" + maxPop + "%）", true); setAdv("wx-adv-umbrella", "傘いる。今日これからの最大降水確率は" + maxPop + "%（23時まで）", true); }
+  else if (maxPop >= 30) { setAdv("adv-umbrella", "折りたたみ傘を（最大" + maxPop + "%）", false); setAdv("wx-adv-umbrella", "折りたたみ傘を。最大降水確率は" + maxPop + "%（23時まで）", false); }
+  else { setAdv("adv-umbrella", "傘いらない", false); setAdv("wx-adv-umbrella", "傘いらない。最大降水確率は" + maxPop + "%しかない", false); }
+
+  if (nightMin === null) { setAdv("adv-heat", "―", false); setAdv("adv-humid", "―", false); setAdv("wx-adv-heat", "―", false); setAdv("wx-adv-humid", "―", false); return; }
+  const nm = Math.round(nightMin);
+  const nightReason = "今夜18時〜朝6時の最低気温は" + nm + "°";
+  if (nightMin <= 5) { setAdv("adv-heat", "しっかり暖房（夜 " + nm + "°）", true); setAdv("wx-adv-heat", "しっかり暖房。" + nightReason, true); }
+  else if (nightMin <= 10) { setAdv("adv-heat", "暖房つけて（夜 " + nm + "°）", true); setAdv("wx-adv-heat", "暖房つけて。" + nightReason, true); }
+  else if (nightMin <= 14) { setAdv("adv-heat", "暖房あると快適（夜 " + nm + "°）", false); setAdv("wx-adv-heat", "暖房あると快適。" + nightReason, false); }
+  else { setAdv("adv-heat", "暖房いらない", false); setAdv("wx-adv-heat", "暖房いらない。" + nightReason, false); }
+
+  const rhAvg = rhN ? rhSum / rhN : null;
+  if (rhAvg !== null && rhAvg >= 85) { setAdv("adv-humid", "いらない（夜は湿っぽい）", false); setAdv("wx-adv-humid", "いらない。今夜の平均湿度は約" + Math.round(rhAvg) + "%と湿っぽい", false); }
+  else if (nightMin <= 10) { setAdv("adv-humid", "加湿器つけて（暖房で乾く）", true); setAdv("wx-adv-humid", "加湿器つけて。暖房を使う夜で、室内が乾きやすい", true); }
+  else if (nightMin <= 14) { setAdv("adv-humid", "加湿器あると快適", false); setAdv("wx-adv-humid", "加湿器あると快適。冷える夜は空気が乾き気味になる", false); }
+  else { setAdv("adv-humid", "加湿器いらない", false); setAdv("wx-adv-humid", "加湿器いらない", false); }
+}
+
+/* v7 天気詳細ページ（②）の描画: 現在＋24時間グリッド＋明日 */
+function renderWxDetail(data) {
+  if (!data || !data.hourly || !data.current) return;
+  const [desc, icon] = wmo(data.current.weather_code);
+  document.getElementById("wx-now-line").textContent =
+    icon + " " + desc + "　" + Math.round(data.current.temperature_2m) + "°" +
+    "（最高 " + Math.round(data.daily.temperature_2m_max[0]) + "° / 最低 " + Math.round(data.daily.temperature_2m_min[0]) + "°）";
+  const grid = document.getElementById("wx-hourly-grid");
+  grid.innerHTML = "";
+  const times = data.hourly.time;
+  const nowHour = new Date().getHours();
+  let startIdx = times.findIndex(t => {
+    const d = new Date(t);
+    return d.getDate() === new Date().getDate() && d.getHours() >= nowHour;
+  });
+  if (startIdx < 0) startIdx = 0;
+  for (let i = startIdx; i < times.length && i < startIdx + 24; i++) {
+    const d = new Date(times[i]);
+    const [, hIcon] = wmo(data.hourly.weather_code[i]);
+    const pop = data.hourly.precipitation_probability ? data.hourly.precipitation_probability[i] : null;
+    const div = document.createElement("div");
+    div.className = "wxh";
+    div.innerHTML =
+      '<div class="h-time">' + (d.getDate() !== new Date().getDate() ? "明日 " : "") + d.getHours() + '時</div>' +
+      '<div class="h-icon">' + hIcon + '</div>' +
+      '<div class="h-temp">' + Math.round(data.hourly.temperature_2m[i]) + '°</div>' +
+      '<div class="h-pop">' + (pop === null || pop === undefined ? "" : pop + "%") + '</div>';
+    grid.appendChild(div);
+  }
+  if (data.daily && data.daily.temperature_2m_max.length > 1) {
+    const [tDesc, tIcon] = wmo(data.daily.weather_code ? data.daily.weather_code[1] : -1);
+    document.getElementById("wx-tomorrow").textContent =
+      tIcon + " " + tDesc + "　最高 " + Math.round(data.daily.temperature_2m_max[1]) + "° / 最低 " + Math.round(data.daily.temperature_2m_min[1]) + "°";
+  }
+}
+
+async function fetchWeather() {
+  const url = "https://api.open-meteo.com/v1/forecast?latitude=" + LAT + "&longitude=" + LON +
+    "&current=temperature_2m,weather_code" +
+    "&hourly=temperature_2m,weather_code,precipitation_probability,relative_humidity_2m" +
+    "&daily=temperature_2m_max,temperature_2m_min,weather_code" +
+    "&timezone=Asia%2FTokyo&forecast_days=2";
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+
+    cacheSet("weather", data);
+    const cur = data.current;
+    const [desc, icon] = wmo(cur.weather_code);
+    lastWeatherDesc = desc;
+    document.getElementById("weather-icon").textContent = icon;
+    document.getElementById("weather-temp").textContent = Math.round(cur.temperature_2m) + "°";
+    document.getElementById("weather-desc").textContent = desc + "（つくばみらい）";
+    document.getElementById("weather-hilo").innerHTML =
+      '最高 <span class="hi">' + Math.round(data.daily.temperature_2m_max[0]) + '°</span>　' +
+      '最低 <span class="lo">' + Math.round(data.daily.temperature_2m_min[0]) + '°</span>';
+
+    /* 時間別: 現在時刻以降、3時間おきに5つ */
+    const hourly = document.getElementById("weather-hourly");
+    hourly.innerHTML = "";
+    const nowHour = new Date().getHours();
+    const times = data.hourly.time;
+    let startIdx = times.findIndex(t => {
+      const d = new Date(t);
+      return d.getDate() === new Date().getDate() && d.getHours() >= nowHour;
+    });
+    if (startIdx < 0) startIdx = 0;
+    let shown = 0;
+    for (let i = startIdx; i < times.length && shown < 5; i += 3) {
+      const d = new Date(times[i]);
+      const [, hIcon] = wmo(data.hourly.weather_code[i]);
+      const pop = data.hourly.precipitation_probability ? data.hourly.precipitation_probability[i] : null;
+      const div = document.createElement("div");
+      div.className = "hour";
+      div.innerHTML =
+        '<div class="h-time">' + d.getHours() + '時</div>' +
+        '<div class="h-icon">' + hIcon + '</div>' +
+        '<div class="h-temp">' + Math.round(data.hourly.temperature_2m[i]) + '°</div>' +
+        '<div class="h-pop">' + (pop === null ? "" : pop + "%") + '</div>';
+      hourly.appendChild(div);
+      shown++;
+    }
+
+    renderAdvice(data);
+    renderWxDetail(data);
+
+    const upd = new Date();
+    document.getElementById("weather-updated").textContent =
+      "天気 " + pad(upd.getHours()) + ":" + pad(upd.getMinutes()) + " 更新（Open-Meteo）";
+  } catch (e) {
+    const c = cacheGet("weather");
+    if (c && c.v && c.v.current) {
+      toast("通信できないので、前回の天気を表示中");
+      const [d2, i2] = wmo(c.v.current.weather_code);
+      lastWeatherDesc = d2;
+      document.getElementById("weather-icon").textContent = i2;
+      document.getElementById("weather-temp").textContent = Math.round(c.v.current.temperature_2m) + "°";
+      document.getElementById("weather-desc").textContent = d2 + "（つくばみらい・前回取得）";
+      if (c.v.daily) document.getElementById("weather-hilo").innerHTML =
+        '最高 <span class="hi">' + Math.round(c.v.daily.temperature_2m_max[0]) + '°</span>　' +
+        '最低 <span class="lo">' + Math.round(c.v.daily.temperature_2m_min[0]) + '°</span>';
+      renderAdvice(c.v);
+      renderWxDetail(c.v);
+      document.getElementById("weather-updated").textContent = "前回取得の天気を表示中（再取得待ち）";
+    } else {
+      document.getElementById("weather-desc").textContent = "天気を取得できませんでした";
+      document.getElementById("weather-updated").textContent = "通信エラー: 次回自動で再取得します";
+    }
+  }
+}
+fetchWeather();
+setInterval(fetchWeather, 10 * 60 * 1000); /* 10分ごとに再取得 */
+
+/* ---------------- 焼き付き配慮: 数分ごとに数pxずらす ---------------- */
+const SHIFTS = [
+  [0, 0], [6, 3], [0, 6], [-6, 3], [-6, -3], [0, -6], [6, -3], [3, 0], [-3, 0]
+];
+let shiftIdx = 0;
+setInterval(() => {
+  shiftIdx = (shiftIdx + 1) % SHIFTS.length;
+  const [x, y] = SHIFTS[shiftIdx];
+  document.getElementById("stage").style.transform = "translate(" + x + "px," + y + "px)";
+}, 3 * 60 * 1000); /* 3分ごとに微移動 */
+</script>
+</body>
+</html>
