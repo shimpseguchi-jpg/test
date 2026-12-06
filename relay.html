@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>チャットへ移動中…</title>
+<style>
+  body { font-family: sans-serif; background: #17171c; color: #eee; margin: 0; padding: 32px 20px; text-align: center; }
+  h1 { font-size: 20px; margin: 8px 0 4px; }
+  p { color: #aaa; font-size: 14px; line-height: 1.7; }
+  .btn { display: block; margin: 14px auto; max-width: 420px; padding: 16px; border-radius: 14px;
+         background: #2a2a33; color: #fff; text-decoration: none; font-size: 16px; border: 1px solid #3d3d4a; }
+  .btn:active { transform: scale(0.96); }
+  .primary { background: #3b5bdb; border-color: #3b5bdb; }
+  #fallback { display: none; margin-top: 28px; }
+</style>
+</head>
+<body>
+  <p>移動中…</p>
+  <h1 id="title">チャットを開いています</h1>
+  <p>自動で開かない場合は、下のボタンを試してください。</p>
+  <div id="fallback">
+    <a class="btn primary" id="b1" href="#">アプリで開く（形式1）</a>
+    <a class="btn" id="b2" href="#">アプリで開く（形式2）</a>
+    <a class="btn" id="b3" href="#">アプリで開く（形式3）</a>
+    <a class="btn" id="b4" href="#">Web版で開く</a>
+  </div>
+<script>
+  var q = new URLSearchParams(location.search);
+  var c = q.get('c') || '';
+  var t = q.get('t') || '';
+  if (t) document.getElementById('title').textContent = '「' + t + '」を開いています';
+  var f1 = 'hatch://thread/' + c;
+  var f2 = 'hatch://chat/' + c;
+  var f3 = 'hatch://side-chat/' + c;
+  var web = 'https://muse.ai/thread/' + c;
+  document.getElementById('b1').href = f1;
+  document.getElementById('b2').href = f2;
+  document.getElementById('b3').href = f3;
+  document.getElementById('b4').href = web;
+  if (c) location.href = f1;
+  setTimeout(function () { document.getElementById('fallback').style.display = 'block'; }, 1400);
+</script>
+</body>
+</html>
